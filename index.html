@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Phiếu truy vết hồ sơ</title>
+<!--
+  Trang phiếu truy vết — MỘT file tĩnh. Mã QR trên bản vẽ là link "<trang này>#<dữ liệu>": dữ liệu nằm sau dấu #
+  (trình duyệt KHÔNG gửi phần này lên máy chủ), trang tự giải nén và hiện phiếu ngay trên điện thoại. Không lưu, không gửi dữ liệu đi đâu.
+  Dữ liệu: mảng JSON → deflate → base64url.
+-->
+<style>
+  :root { --ink:#1e1e1e; --muted:#6b6b6b; --accent:#0f6cbd; --ok:#107c10; --warn:#c42b1c; --pending:#ca5010; --line:#d5dae3; --shade:#f0f4fa; --bg:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e8e8e8; --muted:#a3a3a3; --accent:#5aa9ec; --ok:#54b054; --warn:#f1707b; --pending:#f7a35c; --line:#3a3f48; --shade:#1f2630; --bg:#14181e; }
+  }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif }
+  main { max-width:860px; margin:0 auto; padding:24px 16px 40px }
+  h1 { color:var(--accent); font-size:22px; margin:0 }
+  .file { font-size:18px; font-weight:600; margin:6px 0 12px; overflow-wrap:anywhere }
+  hr { border:0; border-top:2px solid var(--accent); margin:0 0 16px }
+  h2 { color:var(--accent); font-size:15px; margin:22px 0 8px }
+  table { width:100%; border-collapse:collapse; table-layout:fixed }
+  td, th { border:1px solid var(--line); padding:8px 10px; vertical-align:top; text-align:left; overflow-wrap:anywhere }
+  th, td.k { background:var(--shade); color:var(--muted); font-weight:600 }
+  td.k { width:170px; font-weight:400 }
+  .sub { display:block; color:var(--muted); font-size:13px }
+  .b { font-weight:600 } .ok { color:var(--ok); font-weight:600 } .warn { color:var(--warn); font-weight:600 } .pending { color:var(--pending); font-weight:600 }
+  .muted { color:var(--muted) }
+  .foot { color:var(--muted); font-size:13px; margin-top:16px }
+  .hist th:nth-child(1) { width:40% } .hist th:nth-child(4) { width:18% }
+  @media (max-width:600px) {
+    body { font-size:14px } main { padding:16px 12px 32px } h1 { font-size:19px } .file { font-size:16px }
+    td, th { padding:6px 7px } td.k { width:34% }
+    .hist th:nth-child(2), .hist td:nth-child(2) { display:none } .hist th:nth-child(1) { width:46% } .hist th:nth-child(4) { width:24% }
+    .hist .who-mobile { display:block }
+  }
+  .who-mobile { display:none; color:var(--muted); font-size:13px; margin-top:4px }
+</style>
+</head>
+<body>
+<main id="app"><h1>PHIẾU TRUY VẾT HỒ SƠ</h1><p class="muted">Đang đọc phiếu…</p></main>
+<script>
+(async () => {
+  const app = document.getElementById('app');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // "yyMMddHHmm" / "yyMMdd" → "dd/MM/20yy HH:mm" / "dd/MM/20yy"; chuỗi khác giữ nguyên
+  const date = s => {
+    s = String(s ?? '');
+    if (!/^\d{6}(\d{4})?$/.test(s)) return s;
+    const d = `${s.slice(4, 6)}/${s.slice(2, 4)}/20${s.slice(0, 2)}`;
+    return s.length === 10 ? `${d} ${s.slice(6, 8)}:${s.slice(8, 10)}` : d;
+  };
+  const fail = msg => { app.innerHTML = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><p class="muted">${msg}</p>`; };
+
+  const hash = location.hash.slice(1);
+  if (!hash) return fail('Trang này hiện phiếu truy vết khi quét mã QR ở góc dưới bên trái bản vẽ.');
+
+  let d;
+  try {
+    const b64 = hash.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    d = JSON.parse(await new Response(stream).text());
+  } catch (e) {
+    return fail(typeof DecompressionStream === 'undefined'
+      ? 'Trình duyệt này quá cũ để đọc phiếu — hãy cập nhật trình duyệt (Chrome, Safari, Edge…) rồi quét lại.'
+      : 'Mã QR không đọc được (hỏng hoặc bị cắt). Hãy quét lại cho rõ.');
+  }
+  if (!Array.isArray(d) || d[0] !== 1) return fail('Phiếu được tạo bởi phiên bản ứng dụng khác — chưa đọc được định dạng này.');
+
+  const [, file, ver, verAt, folder, latest, reviews, dlAt, dlBy, hidden] = d;
+  document.title = 'Phiếu truy vết — ' + file;
+  // Kết quả duyệt: mã ngắn → chữ
+  const RESULT = { A: 'Đã duyệt', AC: 'Duyệt có ý kiến', R: 'Từ chối' };
+  const resultText = r => RESULT[r] || r || '';
+  const resultCls = r => r === 'R' || /reject|từ chối/i.test(r) ? 'warn' : r ? 'ok' : 'pending';
+
+  const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải)</span>'
+    : latest === ver ? `<span class="ok">V${latest} — bản này là bản mới nhất (lúc tải)</span>`
+    : `<span class="warn">V${latest} — bản này ĐÃ CŨ, trên ACC có bản mới hơn</span>`;
+  // Trạng thái duyệt: theo Review gần nhất
+  const last = reviews[reviews.length - 1];
+  const stateHtml = !last ? '<span class="b">Chưa qua trình duyệt</span>'
+    : last[2] === 'O' && !last[7] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
+    : `<span class="${resultCls(last[7])}">${esc(resultText(last[7]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
+
+  let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><table>`;
+  h += `<tr><td class="k">Thư mục trên ACC</td><td>${esc(folder)}</td></tr>`;
+  h += `<tr><td class="k">Version tải về</td><td><span class="b">V${esc(ver)}</span><span class="sub">${esc(date(verAt))}</span></td></tr>`;
+  h += `<tr><td class="k">Mới nhất trên ACC</td><td>${latestHtml}</td></tr>`;
+  h += `<tr><td class="k">Trạng thái duyệt</td><td>${stateHtml}</td></tr></table>`;
+
+  h += '<h2>LỊCH SỬ TRÌNH DUYỆT</h2>';
+  if (!reviews.length) h += '<p class="muted">Không có Review nào liên quan (file tải lên trực tiếp, chưa qua trình duyệt).</p>';
+  else {
+    h += '<table class="hist"><tr><th>Review</th><th>Người trình · ngày</th><th>Người duyệt · ngày</th><th>Kết quả</th></tr>';
+    for (const [seq, name, status, by, at, appr, apprAt, result] of reviews) {
+      const open = status === 'O';
+      const res = resultText(result) || (open ? 'Đang duyệt' : '—');
+      const cls = resultCls(result);
+      const approve = open && !appr ? '<span class="pending">(chưa duyệt)</span>' : `${esc(appr)}<span class="sub">${esc(date(apprAt))}</span>`;
+      h += `<tr><td><span class="b">#${esc(seq)}${name ? '  ' + esc(name) : ''}</span>` +
+           `<span class="who-mobile">Trình: ${esc(by)} ${esc(date(at))}</span></td>` +
+           `<td>${esc(by)}<span class="sub">${esc(date(at))}</span></td><td>${approve}</td><td class="${cls}">${esc(res)}</td></tr>`;
+    }
+    h += '</table>';
+    if (hidden > 0) h += `<p class="muted">(+${hidden} Review trước đó — xem đầy đủ trên ACC)</p>`;
+  }
+  h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.</p>`;
+  app.innerHTML = h;
+})();
+</script>
+</body>
+</html>
