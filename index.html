@@ -10,6 +10,12 @@
   Trang phiếu truy vết — MỘT file tĩnh. Mã QR trên bản vẽ là link "<trang này>#<dữ liệu>": dữ liệu nằm sau dấu #
   (trình duyệt KHÔNG gửi phần này lên máy chủ), trang tự giải nén và hiện phiếu ngay trên điện thoại. Không lưu, không gửi dữ liệu đi đâu.
   Dữ liệu: mảng JSON → deflate → base64url. Định dạng: xem src/BIMUP.CDE/Services/Trace/TraceQrLink.cs (phiên bản 2; vẫn đọc phiên bản 1).
+
+  KIỂM TRA BẢN MỚI NHẤT (trực tuyến): QR mới có thêm mã dự án + mã file ACC. Người quét bấm "Kiểm tra bản mới nhất" → đăng nhập tài khoản
+  Autodesk (chuẩn OAuth PKCE cho trang web — không có mật khẩu ứng dụng nào trong trang) → trang hỏi thẳng ACC version mới nhất của file.
+  Chỉ người có quyền xem dự án trên ACC mới kiểm tra được. Bật: dán Client ID của app Autodesk loại "Desktop, Mobile, Single-Page App"
+  vào APS_CLIENT_ID bên dưới (Callback URL của app = đúng địa chỉ trang này). Để trống = trang hoạt động như cũ (không có nút kiểm tra).
+  Đăng nhập được nhớ trên máy (localStorage, quyền chỉ đọc data:read); "Đăng xuất Autodesk" để xóa — nên bấm khi dùng máy chung.
 -->
 <style>
   :root { --ink:#1e1e1e; --muted:#6b6b6b; --accent:#0f6cbd; --ok:#107c10; --warn:#c42b1c; --pending:#ca5010; --line:#d5dae3; --shade:#f0f4fa; --bg:#fff; --card:#fff; }
@@ -43,6 +49,16 @@
   .contact { display:block; color:var(--muted); font-size:13px }
   .note { display:block; font-style:italic; font-size:13.5px; margin-top:3px; white-space:pre-wrap; overflow-wrap:anywhere }
   .st { font-size:13px; font-weight:600; text-align:right; white-space:nowrap }
+  .live { border:2px solid var(--line); border-radius:12px; padding:14px 16px; margin:0 0 18px; background:var(--card) }
+  .live.ok { border-color:var(--ok); background:color-mix(in srgb, var(--ok) 9%, var(--card)) }
+  .live.bad { border-color:var(--warn); background:color-mix(in srgb, var(--warn) 9%, var(--card)) }
+  .live.gone { border-color:var(--muted); background:var(--shade) }
+  .live .big { font-size:19px; font-weight:700; line-height:1.3 }
+  .live.ok .big { color:var(--ok) } .live.bad .big { color:var(--warn) }
+  .live .sub { margin-top:4px }
+  .btn { display:inline-block; margin-top:10px; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer }
+  .linkbtn { background:none; border:0; color:var(--accent); padding:0; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline }
+  .live-foot { margin-top:8px; font-size:13px; color:var(--muted) }
   @media (max-width:600px) {
     body { font-size:14px } main { padding:16px 12px 32px } h1 { font-size:19px } .file { font-size:16px }
     td { padding:6px 7px } td.k { width:34% }
@@ -54,6 +70,96 @@
 <main id="app"><h1>PHIẾU TRUY VẾT HỒ SƠ</h1><p class="muted">Đang đọc phiếu…</p></main>
 <script>
 (async () => {
+  // ═══ CẤU HÌNH: Client ID của app Autodesk loại "Desktop, Mobile, Single-Page App" (không có Secret). Để trống = tắt kiểm tra trực tuyến ═══
+  const APS_CLIENT_ID = 'C9yQXXGQxSy6WCr3sjkQYQuDCmAMJQ84A6L35btkqilJTVde';   // app "SGC Phieu truy vet" (Authorization Code with PKCE)
+
+  const APS = 'https://developer.api.autodesk.com';
+  const TOKEN_KEY = 'sgc_trace_aps_token', LOGIN_KEY = 'sgc_trace_login_';
+  const redirectUri = () => location.origin + location.pathname.replace(/index\.html?$/i, '');
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
+    del(k) { try { localStorage.removeItem(k); } catch { } }
+  };
+  const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const randomText = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); };
+
+  // Đăng nhập Autodesk (OAuth PKCE): nhớ phiếu đang xem (phần sau #) để quay về đúng phiếu
+  async function login(otherAccount) {
+    const verifier = randomText(64);
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    const state = randomText(16);
+    store.set(LOGIN_KEY + state, { hash: location.hash.slice(1), verifier, t: Date.now() });
+    const u = new URL(APS + '/authentication/v2/authorize');
+    u.search = new URLSearchParams({
+      response_type: 'code', client_id: APS_CLIENT_ID, redirect_uri: redirectUri(), scope: 'data:read',
+      code_challenge: challenge, code_challenge_method: 'S256', state,
+      ...(otherAccount ? { prompt: 'login' } : {})   // đổi tài khoản: Autodesk hỏi đăng nhập lại thay vì tự vào tài khoản cũ
+    });
+    location.assign(u.toString());
+  }
+  async function tokenRequest(params) {
+    const r = await fetch(APS + '/authentication/v2/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({ client_id: APS_CLIENT_ID, ...params })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(j.error_description || j.developerMessage || j.error || ('HTTP ' + r.status));
+    store.set(TOKEN_KEY, { access: j.access_token, refresh: j.refresh_token || '', exp: Date.now() + ((j.expires_in || 3600) - 60) * 1000 });
+    return j.access_token;
+  }
+  async function accessToken() {
+    const t = store.get(TOKEN_KEY);
+    if (!t) return null;
+    if (t.access && t.exp > Date.now()) return t.access;
+    if (!t.refresh) { store.del(TOKEN_KEY); return null; }
+    try { return await tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh, scope: 'data:read' }); }
+    catch { store.del(TOKEN_KEY); return null; }
+  }
+
+  // Quay về từ trang đăng nhập Autodesk (?code=…&state=…): khôi phục phiếu, đổi mã lấy quyền đọc
+  let loginNote = '';
+  {
+    const qs = new URLSearchParams(location.search);
+    for (let i = localStorage.length - 1; i >= 0; i--) {   // dọn lượt đăng nhập bỏ dở quá 1 giờ
+      const k = localStorage.key(i);
+      if (k && k.startsWith(LOGIN_KEY) && (store.get(k)?.t || 0) < Date.now() - 3600e3) store.del(k);
+    }
+    if (APS_CLIENT_ID && qs.has('state') && (qs.has('code') || qs.has('error'))) {
+      const saved = store.get(LOGIN_KEY + qs.get('state'));
+      store.del(LOGIN_KEY + qs.get('state'));
+      history.replaceState(null, '', redirectUri() + (saved ? '#' + saved.hash : ''));
+      if (!saved) loginNote = 'Lượt đăng nhập đã hết hạn — bấm kiểm tra lại.';
+      else if (qs.has('error')) loginNote = 'Chưa đăng nhập Autodesk' + (qs.get('error_description') ? ': ' + qs.get('error_description') : '.');
+      else {
+        try { await tokenRequest({ grant_type: 'authorization_code', code: qs.get('code'), code_verifier: saved.verifier, redirect_uri: redirectUri() }); }
+        catch (e) { loginNote = 'Đăng nhập Autodesk không thành công: ' + e.message; }
+      }
+    }
+  }
+
+  // Hỏi ACC version mới nhất của file (ref = [guid dự án, môi trường, mã lineage] trong QR)
+  async function checkLatest(ref) {
+    const [guid, env, lineage] = ref;
+    const g = String(guid);
+    const project = 'b.' + (g.length === 32 ? `${g.slice(0, 8)}-${g.slice(8, 12)}-${g.slice(12, 16)}-${g.slice(16, 20)}-${g.slice(20)}` : g);
+    const item = env ? `urn:adsk.${env}:dm.lineage:${lineage}` : lineage;
+    const token = await accessToken();
+    if (!token) return { state: 'login' };
+    let r;
+    try {
+      r = await fetch(`${APS}/data/v1/projects/${encodeURIComponent(project)}/items/${encodeURIComponent(item)}/tip`,
+        { headers: { Authorization: 'Bearer ' + token } });
+    } catch { return { state: 'offline' }; }
+    if (r.status === 401) { store.del(TOKEN_KEY); return { state: 'login', note: 'Phiên đăng nhập Autodesk đã hết — đăng nhập lại.' }; }
+    if (r.status === 403) return { state: 'denied' };
+    if (r.status === 404) return { state: 'gone' };
+    if (!r.ok) return { state: 'error', note: 'ACC trả về lỗi ' + r.status + '.' };
+    const a = (await r.json().catch(() => ({}))).data?.attributes || {};
+    if (/deleted/i.test(a.extension?.type || '')) return { state: 'gone' };
+    return { state: 'ok', latest: a.versionNumber, at: a.lastModifiedTime || a.createTime, by: a.lastModifiedUserName || a.createUserName, name: a.displayName || a.name || '' };
+  }
+
   const app = document.getElementById('app');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // "yyMMddHHmm" / "yyMMdd" → "dd/MM/20yy HH:mm" / "dd/MM/20yy"; chuỗi khác giữ nguyên
@@ -66,7 +172,7 @@
   const fail = msg => { app.innerHTML = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><p class="muted">${msg}</p>`; };
 
   const hash = location.hash.slice(1);
-  if (!hash) return fail('Trang này hiện phiếu truy vết khi quét mã QR ở góc dưới bên trái bản vẽ.');
+  if (!hash) return fail('Trang này hiện phiếu truy vết khi quét mã QR trên bản vẽ.');
 
   let d;
   try {
@@ -91,6 +197,7 @@
   } else people = d[10] || [];
 
   const [, file, ver, verAt, folder, latest, reviews, dlAt, dlBy, hidden] = d;
+  const accRef = d[0] === 2 && Array.isArray(d[11]) && d[11].length === 3 ? d[11] : null;
   document.title = 'Phiếu truy vết — ' + file;
 
   // Kết quả duyệt của file: mã ngắn → chữ
@@ -117,17 +224,17 @@
   };
 
   const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải)</span>'
-    : latest === ver ? `<span class="ok">V${latest} — bản này là bản mới nhất (lúc tải)</span>`
-    : `<span class="warn">V${latest} — bản này ĐÃ CŨ, trên ACC có bản mới hơn</span>`;
+    : latest === ver ? `<span class="ok">V${latest} — bản này là bản mới nhất lúc tải</span>`
+    : `<span class="warn">V${latest} — lúc tải, trên ACC đã có bản mới hơn</span>`;
   const last = reviews[reviews.length - 1];
   const stateHtml = !last ? '<span class="b">Chưa qua trình duyệt</span>'
     : last[2] === 'O' && !last[4] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
     : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
 
-  let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><table>`;
+  let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><div id="live"></div><table>`;
   h += `<tr><td class="k">Thư mục trên ACC</td><td>${esc(folder)}</td></tr>`;
   h += `<tr><td class="k">Version tải về</td><td><span class="b">V${esc(ver)}</span><span class="sub">${esc(date(verAt))}</span></td></tr>`;
-  h += `<tr><td class="k">Mới nhất trên ACC</td><td>${latestHtml}</td></tr>`;
+  h += `<tr><td class="k">Mới nhất lúc tải</td><td>${latestHtml}</td></tr>`;
   h += `<tr><td class="k">Trạng thái duyệt</td><td>${stateHtml}</td></tr></table>`;
 
   h += '<h2>LỊCH SỬ TRÌNH DUYỆT</h2>';
@@ -155,6 +262,58 @@
   }
   h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.</p>`;
   app.innerHTML = h;
+
+  // ═══ Kiểm tra bản mới nhất trên ACC (trực tuyến) ═══
+  const live = document.getElementById('live');
+  if (!APS_CLIENT_ID) return;
+  if (!accRef) {
+    live.innerHTML = '<div class="live"><span class="muted">QR này được tạo trước khi có kiểm tra trực tuyến — muốn biết bản mới nhất, mở thư mục trên ACC để đối chiếu.</span></div>';
+    return;
+  }
+  const fmt = iso => { const t = new Date(iso); return isNaN(t) ? '' : t.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const logoutHtml = () => store.get(TOKEN_KEY) ? '<div class="live-foot">Đã đăng nhập Autodesk trên máy này · <button class="linkbtn" data-act="logout">Đăng xuất</button></div>' : '';
+  const box = (cls, body) => {
+    live.innerHTML = `<div class="live ${cls}">${body}${logoutHtml()}</div>`;
+    live.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+      const act = b.dataset.act;
+      if (act === 'login' || act === 'login-other') { b.disabled = true; b.textContent = 'Đang mở trang đăng nhập…'; login(act === 'login-other'); }
+      else if (act === 'retry') run();
+      else if (act === 'logout') { store.del(TOKEN_KEY); show({ state: 'login', note: 'Đã đăng xuất Autodesk trên máy này.' }); }
+    }));
+  };
+  const loginBtn = (text, other) => `<button class="btn" data-act="${other ? 'login-other' : 'login'}">${text}</button>`;
+  const retryBtn = '<button class="btn" data-act="retry">Thử lại</button>';
+  function show(r) {
+    const now = fmt(new Date().toISOString());
+    switch (r.state) {
+      case 'checking': return box('', '<span class="muted">Đang kiểm tra bản mới nhất trên ACC…</span>');
+      case 'login': return box('', `<div class="b">Kiểm tra đây có phải bản mới nhất trên ACC không?</div>` +
+        `<div class="sub">Cần đăng nhập tài khoản Autodesk có quyền xem dự án. Lần sau trên máy này sẽ tự kiểm tra.</div>` +
+        (r.note ? `<div class="sub warn">${esc(r.note)}</div>` : '') + loginBtn('🔍 Kiểm tra bản mới nhất') +
+        '<div class="live-foot">Đang mở trong Zalo / ứng dụng quét QR? Chọn "Mở bằng trình duyệt" (Chrome, Safari) để lần sau không phải đăng nhập lại.</div>');
+      case 'ok': {
+        if (r.latest === ver) return box('ok', `<div class="big">✅ ĐÚNG BẢN MỚI NHẤT — V${esc(ver)}</div>` +
+          `<div class="sub">Đã kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
+        const newer = r.latest > ver;
+        return box('bad', `<div class="big">${newer ? `⛔ ĐÃ CÓ BẢN MỚI: V${esc(r.latest)}` : `⚠ TRÊN ACC HIỆN LÀ V${esc(r.latest)}`}</div>` +
+          `<div class="sub">Bản đang cầm là <b>V${esc(ver)}</b>. ${newer ? 'Không dùng bản này để thi công — lấy bản mới trên ACC.' : 'Version trên ACC khác bản đang cầm — đối chiếu lại trên ACC.'}</div>` +
+          `<div class="sub muted">V${esc(r.latest)}${r.at ? ' cập nhật ' + esc(fmt(r.at)) : ''}${r.by ? ' · ' + esc(r.by) : ''}${r.name && r.name !== file ? ' · tên hiện tại: ' + esc(r.name) : ''}</div>` +
+          `<div class="sub muted">Kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
+      }
+      case 'gone': return box('gone', '<div class="big">File không còn trên ACC</div><div class="sub">File đã bị xóa, hoặc tài khoản này không thấy thư mục chứa file. Hỏi người quản lý hồ sơ để lấy bản đang dùng.</div>');
+      case 'denied': return box('gone', '<div class="big">🔒 Tài khoản này không có quyền xem dự án</div><div class="sub">Liên hệ quản lý dự án để được thêm vào dự án trên ACC, hoặc đăng nhập tài khoản khác.</div>' + loginBtn('Đăng nhập tài khoản khác', true));
+      case 'offline': return box('', '<div class="b">⚪ Chưa kiểm tra được</div><div class="sub">Không có mạng hoặc ACC không phản hồi. Thông tin bên dưới là lúc tải về.</div>' + retryBtn);
+      default: return box('', `<div class="b">⚪ Chưa kiểm tra được</div><div class="sub">${esc(r.note || 'Có lỗi khi hỏi ACC.')}</div>` + retryBtn);
+    }
+  }
+  async function run() {
+    show({ state: 'checking' });
+    try { show(await checkLatest(accRef)); }
+    catch (e) { show({ state: 'error', note: e.message }); }
+  }
+  if (loginNote) show({ state: 'login', note: loginNote });
+  else if (store.get(TOKEN_KEY)) run();   // đã đăng nhập trên máy này → tự kiểm tra
+  else show({ state: 'login' });
 })();
 </script>
 </body>
