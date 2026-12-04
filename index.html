@@ -9,12 +9,12 @@
 <!--
   Trang phiếu truy vết — MỘT file tĩnh. Mã QR trên bản vẽ là link "<trang này>#<dữ liệu>": dữ liệu nằm sau dấu #
   (trình duyệt KHÔNG gửi phần này lên máy chủ), trang tự giải nén và hiện phiếu ngay trên điện thoại. Không lưu, không gửi dữ liệu đi đâu.
-  Dữ liệu: mảng JSON → deflate → base64url.
+  Dữ liệu: mảng JSON → deflate → base64url. Định dạng: xem src/BIMUP.CDE/Services/Trace/TraceQrLink.cs (phiên bản 2; vẫn đọc phiên bản 1).
 -->
 <style>
-  :root { --ink:#1e1e1e; --muted:#6b6b6b; --accent:#0f6cbd; --ok:#107c10; --warn:#c42b1c; --pending:#ca5010; --line:#d5dae3; --shade:#f0f4fa; --bg:#fff; }
+  :root { --ink:#1e1e1e; --muted:#6b6b6b; --accent:#0f6cbd; --ok:#107c10; --warn:#c42b1c; --pending:#ca5010; --line:#d5dae3; --shade:#f0f4fa; --bg:#fff; --card:#fff; }
   @media (prefers-color-scheme: dark) {
-    :root { --ink:#e8e8e8; --muted:#a3a3a3; --accent:#5aa9ec; --ok:#54b054; --warn:#f1707b; --pending:#f7a35c; --line:#3a3f48; --shade:#1f2630; --bg:#14181e; }
+    :root { --ink:#e8e8e8; --muted:#a3a3a3; --accent:#5aa9ec; --ok:#54b054; --warn:#f1707b; --pending:#f7a35c; --line:#3a3f48; --shade:#1f2630; --bg:#14181e; --card:#191e25; }
   }
   * { box-sizing:border-box }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif }
@@ -22,23 +22,32 @@
   h1 { color:var(--accent); font-size:22px; margin:0 }
   .file { font-size:18px; font-weight:600; margin:6px 0 12px; overflow-wrap:anywhere }
   hr { border:0; border-top:2px solid var(--accent); margin:0 0 16px }
-  h2 { color:var(--accent); font-size:15px; margin:22px 0 8px }
+  h2 { color:var(--accent); font-size:15px; margin:24px 0 10px }
   table { width:100%; border-collapse:collapse; table-layout:fixed }
-  td, th { border:1px solid var(--line); padding:8px 10px; vertical-align:top; text-align:left; overflow-wrap:anywhere }
-  th, td.k { background:var(--shade); color:var(--muted); font-weight:600 }
-  td.k { width:170px; font-weight:400 }
+  td { border:1px solid var(--line); padding:8px 10px; vertical-align:top; text-align:left; overflow-wrap:anywhere }
+  td.k { width:170px; background:var(--shade); color:var(--muted) }
   .sub { display:block; color:var(--muted); font-size:13px }
   .b { font-weight:600 } .ok { color:var(--ok); font-weight:600 } .warn { color:var(--warn); font-weight:600 } .pending { color:var(--pending); font-weight:600 }
   .muted { color:var(--muted) }
-  .foot { color:var(--muted); font-size:13px; margin-top:16px }
-  .hist th:nth-child(1) { width:40% } .hist th:nth-child(4) { width:18% }
+  .foot { color:var(--muted); font-size:13px; margin-top:18px }
+  .rv { border:1px solid var(--line); border-radius:10px; background:var(--card); margin:0 0 14px; overflow:hidden }
+  .rv-h { background:var(--shade); padding:10px 12px; display:flex; gap:10px; align-items:flex-start; justify-content:space-between }
+  .rv-t { font-weight:600; overflow-wrap:anywhere }
+  .rv-wf { color:var(--muted); font-size:13px }
+  .tag { flex:none; font-size:12px; font-weight:600; border-radius:6px; padding:2px 8px; border:1px solid currentColor; white-space:nowrap }
+  .step { display:grid; grid-template-columns:150px 1fr auto; gap:4px 12px; padding:10px 12px; border-top:1px solid var(--line); border-left:4px solid var(--ok) }
+  .step.s-cur { border-left-color:var(--pending) } .step.s-bad { border-left-color:var(--warn) } .step.s-wait { border-left-color:var(--line) }
+  .step.s-init { border-left-color:var(--accent) }
+  .sn { font-weight:600; color:var(--muted); font-size:13px; overflow-wrap:anywhere }
+  .who { overflow-wrap:anywhere }
+  .contact { display:block; color:var(--muted); font-size:13px }
+  .note { display:block; font-style:italic; font-size:13.5px; margin-top:3px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .st { font-size:13px; font-weight:600; text-align:right; white-space:nowrap }
   @media (max-width:600px) {
     body { font-size:14px } main { padding:16px 12px 32px } h1 { font-size:19px } .file { font-size:16px }
-    td, th { padding:6px 7px } td.k { width:34% }
-    .hist th:nth-child(2), .hist td:nth-child(2) { display:none } .hist th:nth-child(1) { width:46% } .hist th:nth-child(4) { width:24% }
-    .hist .who-mobile { display:block }
+    td { padding:6px 7px } td.k { width:34% }
+    .step { grid-template-columns:1fr auto } .sn { grid-column:1 / 2 } .st { grid-column:2 / 3; grid-row:1 } .who { grid-column:1 / 3 }
   }
-  .who-mobile { display:none; color:var(--muted); font-size:13px; margin-top:4px }
 </style>
 </head>
 <body>
@@ -71,23 +80,49 @@
       ? 'Trình duyệt này quá cũ để đọc phiếu — hãy cập nhật trình duyệt (Chrome, Safari, Edge…) rồi quét lại.'
       : 'Mã QR không đọc được (hỏng hoặc bị cắt). Hãy quét lại cho rõ.');
   }
-  if (!Array.isArray(d) || d[0] !== 1) return fail('Phiếu được tạo bởi phiên bản ứng dụng khác — chưa đọc được định dạng này.');
+  if (!Array.isArray(d) || (d[0] !== 1 && d[0] !== 2)) return fail('Phiếu được tạo bởi phiên bản ứng dụng khác — chưa đọc được định dạng này.');
+
+  // Đưa phiên bản 1 (chỉ có người duyệt cuối) về cùng dạng phiên bản 2
+  let people = [];
+  if (d[0] === 1) {
+    const idx = name => { if (!name) return -1; let i = people.findIndex(p => p[0] === name); if (i < 0) { people.push([name]); i = people.length - 1; } return i; };
+    d[6] = d[6].map(([seq, name, status, by, at, appr, apprAt, result]) =>
+      [seq, name, status, '', result, [idx(by), at, ''], appr || status !== 'O' ? [['Duyệt', idx(appr), apprAt, result || (appr ? 'D' : ''), '']] : [['Duyệt', -1, '', 'P', '']]]);
+  } else people = d[10] || [];
 
   const [, file, ver, verAt, folder, latest, reviews, dlAt, dlBy, hidden] = d;
   document.title = 'Phiếu truy vết — ' + file;
-  // Kết quả duyệt: mã ngắn → chữ
+
+  // Kết quả duyệt của file: mã ngắn → chữ
   const RESULT = { A: 'Đã duyệt', AC: 'Duyệt có ý kiến', R: 'Từ chối' };
   const resultText = r => RESULT[r] || r || '';
   const resultCls = r => r === 'R' || /reject|từ chối/i.test(r) ? 'warn' : r ? 'ok' : 'pending';
+  // Trạng thái bước: mã → [chữ, lớp màu]
+  const STEP = {
+    A: ['Đã duyệt', 'ok', ''], AC: ['Duyệt có ý kiến', 'ok', ''], R: ['Từ chối', 'warn', 's-bad'], RB: ['Trả lại', 'warn', 's-bad'],
+    D: ['Đã xử lý', 'ok', ''], CL: ['Đã nhận, đang xử lý', 'pending', 's-cur'], P: ['Đang chờ xử lý', 'pending', 's-cur'],
+    S: ['Bỏ qua', 'muted', 's-wait'], V: ['Đã hủy', 'muted', 's-wait'], W: ['Chưa tới', 'muted', 's-wait']
+  };
+  const stepInfo = c => STEP[c] || [c || '', 'muted', ''];
+  const REVIEW = { O: ['Đang duyệt', 'pending'], C: ['Đã đóng', 'ok'], V: ['Đã hủy', 'muted'] };
+
+  // Người: tên + (SĐT · role · công ty)
+  const person = i => {
+    const p = people[i];
+    if (!p) return '<span class="muted">—</span>';
+    const extra = [p[1], p[2], p[3]].filter(Boolean).map(esc).join(' · ');
+    const tel = p[1] ? `<a href="tel:${esc(String(p[1]).replace(/[^\d+]/g, ''))}">${esc(p[1])}</a>` : '';
+    const extraHtml = [tel, p[2] ? esc(p[2]) : '', p[3] ? esc(p[3]) : ''].filter(Boolean).join(' · ');
+    return `<span class="b">${esc(p[0])}</span>${extra ? `<span class="contact">${extraHtml}</span>` : ''}`;
+  };
 
   const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải)</span>'
     : latest === ver ? `<span class="ok">V${latest} — bản này là bản mới nhất (lúc tải)</span>`
     : `<span class="warn">V${latest} — bản này ĐÃ CŨ, trên ACC có bản mới hơn</span>`;
-  // Trạng thái duyệt: theo Review gần nhất
   const last = reviews[reviews.length - 1];
   const stateHtml = !last ? '<span class="b">Chưa qua trình duyệt</span>'
-    : last[2] === 'O' && !last[7] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
-    : `<span class="${resultCls(last[7])}">${esc(resultText(last[7]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
+    : last[2] === 'O' && !last[4] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
+    : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
 
   let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><table>`;
   h += `<tr><td class="k">Thư mục trên ACC</td><td>${esc(folder)}</td></tr>`;
@@ -97,19 +132,26 @@
 
   h += '<h2>LỊCH SỬ TRÌNH DUYỆT</h2>';
   if (!reviews.length) h += '<p class="muted">Không có Review nào liên quan (file tải lên trực tiếp, chưa qua trình duyệt).</p>';
-  else {
-    h += '<table class="hist"><tr><th>Review</th><th>Người trình · ngày</th><th>Người duyệt · ngày</th><th>Kết quả</th></tr>';
-    for (const [seq, name, status, by, at, appr, apprAt, result] of reviews) {
-      const open = status === 'O';
-      const res = resultText(result) || (open ? 'Đang duyệt' : '—');
-      const cls = resultCls(result);
-      const approve = open && !appr ? '<span class="pending">(chưa duyệt)</span>' : `${esc(appr)}<span class="sub">${esc(date(apprAt))}</span>`;
-      h += `<tr><td><span class="b">#${esc(seq)}${name ? '  ' + esc(name) : ''}</span>` +
-           `<span class="who-mobile">Trình: ${esc(by)} ${esc(date(at))}</span></td>` +
-           `<td>${esc(by)}<span class="sub">${esc(date(at))}</span></td><td>${approve}</td><td class="${cls}">${esc(res)}</td></tr>`;
+  if (hidden > 0) h += `<p class="muted">(+${hidden} Review trước đó — xem đầy đủ trên ACC)</p>`;
+  for (const [seq, name, status, workflow, result, sub, steps] of reviews) {
+    const [rvText, rvCls] = REVIEW[status] || [status, 'muted'];
+    const res = resultText(result);
+    h += `<section class="rv"><div class="rv-h"><div><div class="rv-t">Review #${esc(seq)}${name ? ' — ' + esc(name) : ''}</div>`;
+    if (workflow) h += `<div class="rv-wf">Workflow: ${esc(workflow)}</div>`;
+    h += `</div><span class="tag ${res ? resultCls(result) : rvCls}">${esc(res || rvText)}</span></div>`;
+    // Người trình
+    const [si, sat, snote] = sub || [-1, '', ''];
+    h += `<div class="step s-init"><div class="sn">Người trình</div><div class="who">${person(si)}` +
+         `${snote ? `<span class="note">“${esc(snote)}”</span>` : ''}</div><div class="st muted">${esc(date(sat))}</div></div>`;
+    // Từng bước của Workflow
+    for (const [sname, pi, at, code, note] of steps || []) {
+      const [stText, stCls, rowCls] = stepInfo(code);
+      const who = pi >= 0 ? person(pi) : `<span class="muted">${code === 'W' ? '(chưa tới bước này)' : '(chưa có người nhận)'}</span>`;
+      h += `<div class="step ${rowCls}"><div class="sn">${esc(sname)}</div><div class="who">${who}` +
+           `${note ? `<span class="note">“${esc(note)}”</span>` : ''}</div>` +
+           `<div class="st"><span class="${stCls}">${esc(stText)}</span>${at ? `<span class="sub">${esc(date(at))}</span>` : ''}</div></div>`;
     }
-    h += '</table>';
-    if (hidden > 0) h += `<p class="muted">(+${hidden} Review trước đó — xem đầy đủ trên ACC)</p>`;
+    h += '</section>';
   }
   h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.</p>`;
   app.innerHTML = h;
