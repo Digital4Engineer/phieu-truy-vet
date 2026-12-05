@@ -46,7 +46,8 @@
   .step.s-init { border-left-color:var(--accent) }
   .sn { font-weight:600; color:var(--muted); font-size:13px; overflow-wrap:anywhere }
   .who { overflow-wrap:anywhere }
-  .contact { display:block; color:var(--muted); font-size:13px }
+  .contact { display:block; font-size:13px; margin-top:1px }
+  .contact .lbl { color:var(--muted) }
   .note { display:block; font-style:italic; font-size:13.5px; margin-top:3px; white-space:pre-wrap; overflow-wrap:anywhere }
   .st { font-size:13px; font-weight:600; text-align:right; white-space:nowrap }
   .live { border:2px solid var(--line); border-radius:12px; padding:14px 16px; margin:0 0 18px; background:var(--card) }
@@ -121,10 +122,12 @@
   let loginNote = '';
   {
     const qs = new URLSearchParams(location.search);
-    for (let i = localStorage.length - 1; i >= 0; i--) {   // dọn lượt đăng nhập bỏ dở quá 1 giờ
-      const k = localStorage.key(i);
-      if (k && k.startsWith(LOGIN_KEY) && (store.get(k)?.t || 0) < Date.now() - 3600e3) store.del(k);
-    }
+    try {   // dọn lượt đăng nhập bỏ dở quá 1 giờ (trình duyệt chặn bộ nhớ → bỏ qua, phiếu vẫn hiện)
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(LOGIN_KEY) && (store.get(k)?.t || 0) < Date.now() - 3600e3) store.del(k);
+      }
+    } catch { }
     if (APS_CLIENT_ID && qs.has('state') && (qs.has('code') || qs.has('error'))) {
       const saved = store.get(LOGIN_KEY + qs.get('state'));
       store.del(LOGIN_KEY + qs.get('state'));
@@ -198,6 +201,7 @@
 
   const [, file, ver, verAt, folder, latest, reviews, dlAt, dlBy, hidden] = d;
   const accRef = d[0] === 2 && Array.isArray(d[11]) && d[11].length === 3 ? d[11] : null;
+  const project = d[0] === 2 && typeof d[12] === 'string' ? d[12] : '';
   document.title = 'Phiếu truy vết — ' + file;
 
   // Kết quả duyệt của file: mã ngắn → chữ
@@ -213,14 +217,15 @@
   const stepInfo = c => STEP[c] || [c || '', 'muted', ''];
   const REVIEW = { O: ['Đang duyệt', 'pending'], C: ['Đã đóng', 'ok'], V: ['Đã hủy', 'muted'] };
 
-  // Người: tên + (SĐT · role · công ty)
+  // Người: tên, rồi từng dòng có nhãn — SĐT (bấm để gọi) · Vai trò · Công ty
   const person = i => {
     const p = people[i];
     if (!p) return '<span class="muted">—</span>';
-    const extra = [p[1], p[2], p[3]].filter(Boolean).map(esc).join(' · ');
-    const tel = p[1] ? `<a href="tel:${esc(String(p[1]).replace(/[^\d+]/g, ''))}">${esc(p[1])}</a>` : '';
-    const extraHtml = [tel, p[2] ? esc(p[2]) : '', p[3] ? esc(p[3]) : ''].filter(Boolean).join(' · ');
-    return `<span class="b">${esc(p[0])}</span>${extra ? `<span class="contact">${extraHtml}</span>` : ''}`;
+    const rows = [];
+    if (p[1]) rows.push(`<span class="contact"><span class="lbl">SĐT:</span> <a href="tel:${esc(String(p[1]).replace(/[^\d+]/g, ''))}">${esc(p[1])}</a></span>`);
+    if (p[2]) rows.push(`<span class="contact"><span class="lbl">Vai trò:</span> ${esc(p[2])}</span>`);
+    if (p[3]) rows.push(`<span class="contact"><span class="lbl">Công ty:</span> ${esc(p[3])}</span>`);
+    return `<span class="b">${esc(p[0])}</span>${rows.join('')}`;
   };
 
   const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải)</span>'
@@ -232,6 +237,7 @@
     : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
 
   let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><div id="live"></div><table>`;
+  if (project) h += `<tr><td class="k">Dự án</td><td><span class="b">${esc(project)}</span></td></tr>`;
   h += `<tr><td class="k">Thư mục trên ACC</td><td>${esc(folder)}</td></tr>`;
   h += `<tr><td class="k">Version tải về</td><td><span class="b">V${esc(ver)}</span><span class="sub">${esc(date(verAt))}</span></td></tr>`;
   h += `<tr><td class="k">Mới nhất lúc tải</td><td>${latestHtml}</td></tr>`;
