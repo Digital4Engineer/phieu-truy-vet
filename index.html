@@ -49,6 +49,8 @@
   .contact { display:block; font-size:13px; margin-top:1px }
   .contact .lbl { color:var(--muted) }
   .note { display:block; font-style:italic; font-size:13.5px; margin-top:3px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .note.clamp { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden }
+  .more { display:inline-block; background:none; border:0; padding:2px 0; margin-top:1px; color:var(--accent); font:inherit; font-size:13px; font-weight:600; cursor:pointer }
   .st { font-size:13px; font-weight:600; text-align:right; white-space:nowrap }
   .live { border:2px solid var(--line); border-radius:12px; padding:14px 16px; margin:0 0 18px; background:var(--card) }
   .live.ok { border-color:var(--ok); background:color-mix(in srgb, var(--ok) 9%, var(--card)) }
@@ -268,6 +270,15 @@
   }
   h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.</p>`;
   app.innerHTML = h;
+  // Ghi chú dài (người trình / người duyệt): hiện 3 dòng, bấm "… xem thêm" để mở hết, "Thu gọn" để thu lại
+  app.querySelectorAll('.note').forEach(n => {
+    n.classList.add('clamp');
+    if (n.scrollHeight <= n.clientHeight + 2) { n.classList.remove('clamp'); return; }
+    const b = document.createElement('button');
+    b.className = 'more'; b.type = 'button'; b.textContent = '… xem thêm';
+    b.addEventListener('click', () => { const open = n.classList.toggle('clamp'); b.textContent = open ? '… xem thêm' : 'Thu gọn'; });
+    n.after(b);
+  });
 
   // ═══ Kiểm tra bản mới nhất trên ACC (trực tuyến) ═══
   const live = document.getElementById('live');
