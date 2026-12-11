@@ -278,7 +278,7 @@
   const resolve = r => Array.isArray(r) ? r : bySeq.get(r) || [r, '', '', '', '', [-1, '', ''], []];
   const versions = [{ v: ver, at: verAt, by: verBy, reviews, hidden: int(hidden), current: true },
     ...older.map(o => ({ v: o[0], at: o[1], by: Number.isInteger(o[2]) ? o[2] : -1, reviews: (Array.isArray(o[3]) ? o[3] : []).map(resolve), hidden: int(o[4]) }))];
-  const verName = vo => `V${vo.v}${vo.current ? ' — bản tải về' : ''}`;
+  const verName = vo => { const c = copyOf(vo); return `V${vo.v}${c && c.rv ? ` (= V${c.rv} file gốc)` : ''}${vo.current ? ' — bản tải về' : ''}`; };
 
   // Quan hệ giữa bản đang xét và Review (QR mới, phần tử 7–9 của review): version ĐÃ TRÌNH của file gốc, mã quan hệ, số file trong Review.
   // Bản ACC chép sang thư mục đích có dãy version RIÊNG (đánh lại từ V1) → phải nói rõ Review duyệt V mấy của file gốc.
@@ -311,7 +311,10 @@
       : last[2] === 'O' && !last[4] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
       : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
   };
-  const verCell = vo => `<span class="b">V${esc(vo.v)}</span><span class="sub">${esc(date(vo.at))}${people[vo.by] ? ' · tải lên: ' + esc(people[vo.by][0]) : ''}</span>`;
+  const verCell = vo => { const c = copyOf(vo);
+    return `<span class="b">V${esc(vo.v)}${c ? ' trong thư mục này' : ''}</span>` +
+      (c && c.rv ? `<br><span class="b">= V${c.rv} của file gốc đã trình (Review #${esc(c.seq)})</span>` : '') +
+      `<span class="sub">${esc(date(vo.at))}${people[vo.by] ? ' · tải lên: ' + esc(people[vo.by][0]) : ''}</span>`; };
   const rvTag = r => { const [t, c] = has(REVIEW, r[2]) ? REVIEW[r[2]] : [r[2], 'muted']; const res = resultText(r[4]); return `<span class="tag ${res ? resultCls(r[4]) : c}">${esc(res || t)}</span>`; };
 
   // Lịch sử trình duyệt của một version: mỗi Review một khung — người trình, rồi từng bước của Workflow
@@ -394,12 +397,20 @@
       if ((ra && (relOf(ra).rv || relOf(ra).code)) || (rb && (relOf(rb).rv || relOf(rb).code))) row('Version đã trình', relCell(ra), relCell(rb));
       row('Người trình', subCell(ra), subCell(rb));
       const ka = keyed(ra), kb = keyed(rb), order = ka.map(x => x[0]);
-      let pos = 0;   // chèn bước chỉ có ở B vào sau bước chung gần nhất phía trước
-      for (const [key] of kb) { const i = order.indexOf(key); if (i >= 0) pos = i + 1; else order.splice(pos++, 0, key); }
-      const ma = new Map(ka), mb = new Map(kb);
-      for (const key of order) {
-        const [name, nth] = key.split('\u0000');
-        row(esc(name) + (nth > 1 ? ` (${nth})` : ''), stepCell(ma.get(key)), stepCell(mb.get(key)));
+      // Hai Review KHÔNG có tên bước nào trùng (Workflow đổi tên bước giữa hai lần trình, vd. "Initial Review 1" → "Kiểm Tra"): dóng theo
+      // THỨ TỰ bước (Bước 1, 2, 3…, tên bước ghi trong ô) — dóng theo tên thì mỗi bên một nửa bảng toàn "—", trông như thiếu bước
+      if (ka.length && kb.length && !ka.some(([k]) => kb.some(([k2]) => k2 === k))) {
+        const named = s => s ? `<span class="b">${esc(s[0])}</span><br>${stepCell(s)}` : dash;
+        rows.push('<div class="cr sec soft"><div>Hai Review dùng tên bước khác nhau (Workflow đã đổi) — dóng theo thứ tự bước.</div></div>');
+        for (let j = 0; j < Math.max(ka.length, kb.length); j++) row(`Bước ${j + 1}`, named(ka[j]?.[1]), named(kb[j]?.[1]));
+      } else {
+        let pos = 0;   // chèn bước chỉ có ở B vào sau bước chung gần nhất phía trước
+        for (const [key] of kb) { const i = order.indexOf(key); if (i >= 0) pos = i + 1; else order.splice(pos++, 0, key); }
+        const ma = new Map(ka), mb = new Map(kb);
+        for (const key of order) {
+          const [name, nth] = key.split('\u0000');
+          row(esc(name) + (nth > 1 ? ` (${nth})` : ''), stepCell(ma.get(key)), stepCell(mb.get(key)));
+        }
       }
     }
     if (!n) row('Trình duyệt', '<span class="muted">Chưa qua trình duyệt</span>', '<span class="muted">Chưa qua trình duyệt</span>');
@@ -489,11 +500,15 @@
         (r.note ? `<div class="sub warn">${esc(r.note)}</div>` : '') + loginBtn('🔍 Kiểm tra bản mới nhất') +
         '<div class="live-foot">Đang mở trong Zalo / ứng dụng quét QR? Chọn "Mở bằng trình duyệt" (Chrome, Safari) để lần sau không phải đăng nhập lại.</div>');
       case 'ok': {
-        const where = curCopy ? `<div class="sub">Version tính trong thư mục ${esc(folder)} (bản chép — nội dung là ${curCopy.rv ? 'V' + curCopy.rv : 'bản'} của file gốc đã duyệt).</div>` : '';
-        if (r.latest === ver) return box('ok', `<div class="big">✅ ĐÚNG BẢN MỚI NHẤT — V${esc(ver)}</div>` + where +
+        // Bản chép: thư mục đích đánh số riêng → tiêu đề ghi cả hai số (V2 ở thư mục này = V3 của file gốc) để không ai tưởng "V3 mà báo V2"
+        const here = curCopy ? ' ở thư mục này' : '';
+        const same = curCopy && curCopy.rv ? ` = V${curCopy.rv} của file gốc` : '';
+        const where = curCopy ? `<div class="sub">Bản đang cầm là <b>bản chép</b> ACC tạo khi Review #${esc(curCopy.seq)} duyệt xong, nằm ở thư mục ${esc(folder)}. ` +
+          `Thư mục này đánh số version riêng (bắt đầu từ V1), nên ACC ghi là V${esc(ver)}${curCopy.rv ? `; nội dung chính là V${curCopy.rv} của file gốc đã duyệt` : ''}.</div>` : '';
+        if (r.latest === ver) return box('ok', `<div class="big">✅ ĐÚNG BẢN MỚI NHẤT — V${esc(ver)}${here}${same}</div>` + where +
           `<div class="sub">Đã kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
         const newer = r.latest > ver;
-        return box('bad', `<div class="big">${newer ? `⛔ ĐÃ CÓ BẢN MỚI: V${esc(r.latest)}` : `⚠ TRÊN ACC HIỆN LÀ V${esc(r.latest)}`}</div>` +
+        return box('bad', `<div class="big">${newer ? `⛔ ĐÃ CÓ BẢN MỚI: V${esc(r.latest)}${here}` : `⚠ TRÊN ACC HIỆN LÀ V${esc(r.latest)}${here}`}</div>` +
           `<div class="sub">Bản đang cầm là <b>V${esc(ver)}</b>. ${newer ? 'Không dùng bản này để thi công — lấy bản mới trên ACC.' : 'Version trên ACC khác bản đang cầm — đối chiếu lại trên ACC.'}</div>` +
           `<div class="sub muted">V${esc(r.latest)}${r.at ? ' cập nhật ' + esc(fmt(r.at)) : ''}${r.by ? ' · ' + esc(r.by) : ''}${r.name && r.name !== file ? ' · tên hiện tại: ' + esc(r.name) : ''}</div>` +
           where + `<div class="sub muted">Kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
