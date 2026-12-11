@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<!-- Lớp chặn thêm: trang chỉ được gọi API Autodesk, không tải ảnh / script / form từ nơi khác (dữ liệu sau # do ai cũng tạo được) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://developer.api.autodesk.com; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Phiếu truy vết hồ sơ</title>
 <!--
   Trang phiếu truy vết — MỘT file tĩnh. Mã QR trên bản vẽ là link "<trang này>#<dữ liệu>": dữ liệu nằm sau dấu #
   (trình duyệt KHÔNG gửi phần này lên máy chủ), trang tự giải nén và hiện phiếu ngay trên điện thoại. Không lưu, không gửi dữ liệu đi đâu.
   Dữ liệu: mảng JSON → deflate → base64url. Định dạng: xem src/BIMUP.CDE/Services/Trace/TraceQrLink.cs (phiên bản 2; vẫn đọc phiên bản 1).
+  QR mới có thêm các VERSION CŨ của file (phần tử 13–15): trang hiện ô chọn version (V2 / V1 …) và nút "So sánh 2 version" — hai cột cạnh nhau,
+  dóng ngang từng nội dung (ngày / người tải lên, trạng thái duyệt, từng Review, từng bước theo tên bước), dòng khác nhau được tô màu.
 
   KIỂM TRA BẢN MỚI NHẤT (trực tuyến): QR mới có thêm mã dự án + mã file ACC. Người quét bấm "Kiểm tra bản mới nhất" → đăng nhập tài khoản
   Autodesk (chuẩn OAuth PKCE cho trang web — không có mật khẩu ứng dụng nào trong trang) → trang hỏi thẳng ACC version mới nhất của file.
@@ -40,6 +44,8 @@
   .rv-h { background:var(--shade); padding:10px 12px; display:flex; gap:10px; align-items:flex-start; justify-content:space-between }
   .rv-t { font-weight:600; overflow-wrap:anywhere }
   .rv-wf { color:var(--muted); font-size:13px }
+  .rv-rel { padding:8px 12px; border-top:1px solid var(--line); font-size:14px }
+  .vnote { color:var(--muted); font-size:13px; margin:6px 0 0 }
   .tag { flex:none; font-size:12px; font-weight:600; border-radius:6px; padding:2px 8px; border:1px solid currentColor; white-space:nowrap }
   .step { display:grid; grid-template-columns:150px 1fr auto; gap:4px 12px; padding:10px 12px; border-top:1px solid var(--line); border-left:4px solid var(--ok) }
   .step.s-cur { border-left-color:var(--pending) } .step.s-bad { border-left-color:var(--warn) } .step.s-wait { border-left-color:var(--line) }
@@ -62,10 +68,33 @@
   .btn { display:inline-block; margin-top:10px; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer }
   .linkbtn { background:none; border:0; color:var(--accent); padding:0; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline }
   .live-foot { margin-top:8px; font-size:13px; color:var(--muted) }
+  /* Ô chọn version + so sánh 2 version cạnh nhau */
+  .vbar { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin:0 0 16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--shade) }
+  .vbar label { color:var(--muted); font-size:13px; font-weight:600 }
+  .vbar select { font:inherit; font-size:14px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:7px 8px; max-width:100%; min-width:0 }
+  .vmore { color:var(--muted); font-size:12.5px }
+  .btn2 { background:var(--card); color:var(--accent); border:1px solid var(--accent); border-radius:8px; padding:7px 14px; font:inherit; font-size:14px; font-weight:600; cursor:pointer }
+  .btn2.on { background:var(--accent); color:#fff }
+  .oldnote { border-left:4px solid var(--pending); background:color-mix(in srgb, var(--pending) 10%, var(--card)); padding:10px 12px; border-radius:8px; margin:0 0 14px; font-size:14px }
+  .cmp { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--card) }
+  .cr { display:grid; grid-template-columns:150px 1fr 1fr; border-top:1px solid var(--line) }
+  .cr:first-child { border-top:0 }
+  .cr > div { padding:8px 10px; overflow-wrap:anywhere; min-width:0 }
+  .cl { background:var(--shade); color:var(--muted); font-size:13px; font-weight:600 }
+  .cc + .cc { border-left:1px solid var(--line) }
+  .cr.head > div { font-weight:700; color:var(--accent); background:var(--shade) }
+  .cr.sec > div { grid-column:1 / -1; background:var(--accent); color:#fff; font-weight:700; font-size:12.5px; letter-spacing:.3px; padding:6px 10px }
+  .cr.sec.soft > div { background:var(--shade); color:var(--muted); font-weight:400; letter-spacing:0 }
+  .cr.diff .cc { background:color-mix(in srgb, var(--pending) 11%, var(--card)) }
+  .cr .tag { display:inline-block; margin-top:4px }
+  .cmp-legend { font-size:13px; color:var(--muted); margin:8px 0 0 }
+  .swatch { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; border:1px solid var(--line); background:color-mix(in srgb, var(--pending) 11%, var(--card)) }
   @media (max-width:600px) {
     body { font-size:14px } main { padding:16px 12px 32px } h1 { font-size:19px } .file { font-size:16px }
     td { padding:6px 7px } td.k { width:34% }
     .step { grid-template-columns:1fr auto } .sn { grid-column:1 / 2 } .st { grid-column:2 / 3; grid-row:1 } .who { grid-column:1 / 3 }
+    .cr { grid-template-columns:1fr 1fr } .cr > div { padding:6px 8px } .cl { grid-column:1 / -1; padding:4px 8px !important } .cr.head .cl { display:none }
+    .vbar select { flex:1 1 140px }
   }
 </style>
 </head>
@@ -192,6 +221,12 @@
       : 'Mã QR không đọc được (hỏng hoặc bị cắt). Hãy quét lại cho rõ.');
   }
   if (!Array.isArray(d) || (d[0] !== 1 && d[0] !== 2)) return fail('Phiếu được tạo bởi phiên bản ứng dụng khác — chưa đọc được định dạng này.');
+  // Dữ liệu sau # do AI CŨNG TẠO ĐƯỢC (link tự chế) → mọi giá trị đưa vào HTML phải qua esc(); số đếm / số version ép về số nguyên
+  // (chuỗi "1<img onerror=…>" cộng vào số sẽ thành HTML). Mảng thì kiểm tra là mảng trước khi dùng.
+  const int = x => Number.isInteger(x) && x > 0 ? x : 0;
+  const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  if (!Array.isArray(d[6])) d[6] = [];
+  d[6] = d[6].filter(Array.isArray);
 
   // Đưa phiên bản 1 (chỉ có người duyệt cuối) về cùng dạng phiên bản 2
   let people = [];
@@ -199,16 +234,20 @@
     const idx = name => { if (!name) return -1; let i = people.findIndex(p => p[0] === name); if (i < 0) { people.push([name]); i = people.length - 1; } return i; };
     d[6] = d[6].map(([seq, name, status, by, at, appr, apprAt, result]) =>
       [seq, name, status, '', result, [idx(by), at, ''], appr || status !== 'O' ? [['Duyệt', idx(appr), apprAt, result || (appr ? 'D' : ''), '']] : [['Duyệt', -1, '', 'P', '']]]);
-  } else people = d[10] || [];
-
+  } else people = Array.isArray(d[10]) ? d[10].map(p => Array.isArray(p) ? p : [String(p ?? '')]) : [];
   const [, file, ver, verAt, folder, latest, reviews, dlAt, dlBy, hidden] = d;
-  const accRef = d[0] === 2 && Array.isArray(d[11]) && d[11].length === 3 ? d[11] : null;
-  const project = d[0] === 2 && typeof d[12] === 'string' ? d[12] : '';
+  const v2 = d[0] === 2;
+  const accRef = v2 && Array.isArray(d[11]) && d[11].length === 3 ? d[11] : null;
+  const project = v2 && typeof d[12] === 'string' ? d[12] : '';
+  // Version cũ (phần tử 13–15, QR mới): [số version, ngày tải lên, người tải lên, [review… hoặc số Review đã ghi ở phần trước], số Review không ghi]
+  const older = v2 && Array.isArray(d[13]) ? d[13].filter(Array.isArray) : [];
+  const verBy = v2 && Number.isInteger(d[14]) ? d[14] : -1;
+  const olderHidden = v2 ? int(d[15]) : 0;
   document.title = 'Phiếu truy vết — ' + file;
 
   // Kết quả duyệt của file: mã ngắn → chữ
   const RESULT = { A: 'Đã duyệt', AC: 'Duyệt có ý kiến', R: 'Từ chối' };
-  const resultText = r => RESULT[r] || r || '';
+  const resultText = r => has(RESULT, r) ? RESULT[r] : r || '';
   const resultCls = r => r === 'R' || /reject|từ chối/i.test(r) ? 'warn' : r ? 'ok' : 'pending';
   // Trạng thái bước: mã → [chữ, lớp màu]
   const STEP = {
@@ -216,69 +255,210 @@
     D: ['Đã xử lý', 'ok', ''], CL: ['Đã nhận, đang xử lý', 'pending', 's-cur'], P: ['Đang chờ xử lý', 'pending', 's-cur'],
     S: ['Bỏ qua', 'muted', 's-wait'], V: ['Đã hủy', 'muted', 's-wait'], W: ['Chưa tới', 'muted', 's-wait']
   };
-  const stepInfo = c => STEP[c] || [c || '', 'muted', ''];
+  const stepInfo = c => has(STEP, c) ? STEP[c] : [c || '', 'muted', ''];
   const REVIEW = { O: ['Đang duyệt', 'pending'], C: ['Đã đóng', 'ok'], V: ['Đã hủy', 'muted'] };
+  const dash = '<span class="muted">—</span>';
 
-  // Người: tên, rồi từng dòng có nhãn — SĐT (bấm để gọi) · Vai trò · Công ty
-  const person = i => {
+  // Người: tên, rồi từng dòng có nhãn — SĐT (bấm để gọi) · Vai trò · Công ty. compact (bảng so sánh): tên + SĐT
+  const person = (i, compact) => {
     const p = people[i];
-    if (!p) return '<span class="muted">—</span>';
+    if (!p) return dash;
     const rows = [];
     if (p[1]) rows.push(`<span class="contact"><span class="lbl">SĐT:</span> <a href="tel:${esc(String(p[1]).replace(/[^\d+]/g, ''))}">${esc(p[1])}</a></span>`);
-    if (p[2]) rows.push(`<span class="contact"><span class="lbl">Vai trò:</span> ${esc(p[2])}</span>`);
-    if (p[3]) rows.push(`<span class="contact"><span class="lbl">Công ty:</span> ${esc(p[3])}</span>`);
+    if (p[2] && !compact) rows.push(`<span class="contact"><span class="lbl">Vai trò:</span> ${esc(p[2])}</span>`);
+    if (p[3] && !compact) rows.push(`<span class="contact"><span class="lbl">Công ty:</span> ${esc(p[3])}</span>`);
     return `<span class="b">${esc(p[0])}</span>${rows.join('')}`;
   };
+  const noteHtml = n => n ? `<span class="note">“${esc(n)}”</span>` : '';
 
-  const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải)</span>'
-    : latest === ver ? `<span class="ok">V${latest} — bản này là bản mới nhất lúc tải</span>`
-    : `<span class="warn">V${latest} — lúc tải, trên ACC đã có bản mới hơn</span>`;
-  const last = reviews[reviews.length - 1];
-  const stateHtml = !last ? '<span class="b">Chưa qua trình duyệt</span>'
-    : last[2] === 'O' && !last[4] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
-    : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
+  // Các version: [0] = version tải về, sau đó các version cũ (mới trước). Review chỉ ghi số → tra lại Review đã ghi đầy đủ
+  const bySeq = new Map();
+  for (const o of older) if (Array.isArray(o[3])) for (const r of o[3]) if (Array.isArray(r)) bySeq.set(r[0], r);
+  for (const r of reviews) bySeq.set(r[0], r);
+  const resolve = r => Array.isArray(r) ? r : bySeq.get(r) || [r, '', '', '', '', [-1, '', ''], []];
+  const versions = [{ v: ver, at: verAt, by: verBy, reviews, hidden: int(hidden), current: true },
+    ...older.map(o => ({ v: o[0], at: o[1], by: Number.isInteger(o[2]) ? o[2] : -1, reviews: (Array.isArray(o[3]) ? o[3] : []).map(resolve), hidden: int(o[4]) }))];
+  const verName = vo => `V${vo.v}${vo.current ? ' — bản tải về' : ''}`;
 
-  let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><div id="live"></div><table>`;
-  if (project) h += `<tr><td class="k">Dự án</td><td><span class="b">${esc(project)}</span></td></tr>`;
-  h += `<tr><td class="k">Thư mục trên ACC</td><td>${esc(folder)}</td></tr>`;
-  h += `<tr><td class="k">Version tải về</td><td><span class="b">V${esc(ver)}</span><span class="sub">${esc(date(verAt))}</span></td></tr>`;
-  h += `<tr><td class="k">Mới nhất lúc tải</td><td>${latestHtml}</td></tr>`;
-  h += `<tr><td class="k">Trạng thái duyệt</td><td>${stateHtml}</td></tr></table>`;
-
-  h += '<h2>LỊCH SỬ TRÌNH DUYỆT</h2>';
-  if (!reviews.length) h += '<p class="muted">Không có Review nào liên quan (file tải lên trực tiếp, chưa qua trình duyệt).</p>';
-  if (hidden > 0) h += `<p class="muted">(+${hidden} Review trước đó — xem đầy đủ trên ACC)</p>`;
-  for (const [seq, name, status, workflow, result, sub, steps] of reviews) {
-    const [rvText, rvCls] = REVIEW[status] || [status, 'muted'];
-    const res = resultText(result);
-    h += `<section class="rv"><div class="rv-h"><div><div class="rv-t">Review #${esc(seq)}${name ? ' — ' + esc(name) : ''}</div>`;
-    if (workflow) h += `<div class="rv-wf">Workflow: ${esc(workflow)}</div>`;
-    h += `</div><span class="tag ${res ? resultCls(result) : rvCls}">${esc(res || rvText)}</span></div>`;
-    // Người trình
-    const [si, sat, snote] = sub || [-1, '', ''];
-    h += `<div class="step s-init"><div class="sn">Người trình</div><div class="who">${person(si)}` +
-         `${snote ? `<span class="note">“${esc(snote)}”</span>` : ''}</div><div class="st muted">${esc(date(sat))}</div></div>`;
-    // Từng bước của Workflow
-    for (const [sname, pi, at, code, note] of steps || []) {
-      const [stText, stCls, rowCls] = stepInfo(code);
-      const who = pi >= 0 ? person(pi) : `<span class="muted">${code === 'W' ? '(chưa tới bước này)' : '(chưa có người nhận)'}</span>`;
-      h += `<div class="step ${rowCls}"><div class="sn">${esc(sname)}</div><div class="who">${who}` +
-           `${note ? `<span class="note">“${esc(note)}”</span>` : ''}</div>` +
-           `<div class="st"><span class="${stCls}">${esc(stText)}</span>${at ? `<span class="sub">${esc(date(at))}</span>` : ''}</div></div>`;
-    }
-    h += '</section>';
+  // Quan hệ giữa bản đang xét và Review (QR mới, phần tử 7–9 của review): version ĐÃ TRÌNH của file gốc, mã quan hệ, số file trong Review.
+  // Bản ACC chép sang thư mục đích có dãy version RIÊNG (đánh lại từ V1) → phải nói rõ Review duyệt V mấy của file gốc.
+  const relOf = r => ({ rv: int(r[7]), code: typeof r[8] === 'string' ? r[8] : '', n: int(r[9]) });
+  const copyOf = vo => { for (const r of vo.reviews) { const x = relOf(r); if (x.code === 'C' || x.code === 'P') return { ...x, seq: r[0] }; } return null; };
+  function relHtml(r, vo) {
+    const { rv, code, n } = relOf(r);
+    if (!rv && !code) return '';   // QR tạo trước khi có thông tin này
+    const vSrc = rv ? `<b>V${rv}</b> của file gốc` : 'file gốc';
+    const of = n > 1 ? ` File này là 1 trong ${n} file của Review — mỗi file có version riêng.` : '';
+    const me = vo.current ? 'Bản bạn đang cầm' : `Bản V${esc(vo.v)}`;
+    let t = '';
+    if (code === 'S') t = `${me} chính là bản được trình trong Review này${rv && rv !== vo.v ? ` (V${rv})` : ''}.`;
+    else if (code === 'C') t = `${me} (V${esc(vo.v)} ở thư mục này) là <b>bản ACC tự chép ra</b> khi Review này duyệt xong — nội dung là ${vSrc} đã được trình.`;
+    else if (code === 'P') t = `${me} (V${esc(vo.v)} ở thư mục này) là <b>bản SGC CDE Studio chép</b> khi Phân loại kết quả Review này${rv ? ` — từ ${vSrc} đã được trình` : ''}.`;
+    else if (code === 'H') t = `Review trước đó của cùng hồ sơ — đã duyệt ${vSrc} (hoặc bản trung gian), trước khi có bản đang xem.`;
+    else if (rv) t = `Review này duyệt ${vSrc}.`;
+    return t ? `<div class="rv-rel">${t}${of}</div>` : '';
   }
-  h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.</p>`;
-  app.innerHTML = h;
+
+  // Bản tải về là bản chép (thư mục đích đánh số version riêng) → "mới nhất" là mới nhất TRONG THƯ MỤC NÀY
+  const curCopy = copyOf({ reviews });
+  const inFolder = curCopy ? ' trong thư mục này' : '';
+  const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải — đối chiếu trên ACC)</span>'
+    : latest === ver ? `<span class="ok">V${esc(latest)} — bản này là bản mới nhất${inFolder} lúc tải</span>`
+    : `<span class="warn">V${esc(latest)} — lúc tải, ${inFolder ? 'thư mục này' : 'trên ACC'} đã có bản mới hơn</span>`;
+  const stateHtml = list => {
+    const last = list[list.length - 1];
+    return !last ? '<span class="b">Chưa qua trình duyệt</span>'
+      : last[2] === 'O' && !last[4] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
+      : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
+  };
+  const verCell = vo => `<span class="b">V${esc(vo.v)}</span><span class="sub">${esc(date(vo.at))}${people[vo.by] ? ' · tải lên: ' + esc(people[vo.by][0]) : ''}</span>`;
+  const rvTag = r => { const [t, c] = has(REVIEW, r[2]) ? REVIEW[r[2]] : [r[2], 'muted']; const res = resultText(r[4]); return `<span class="tag ${res ? resultCls(r[4]) : c}">${esc(res || t)}</span>`; };
+
+  // Lịch sử trình duyệt của một version: mỗi Review một khung — người trình, rồi từng bước của Workflow
+  function reviewsHtml(list, hid, vo) {
+    let h = '';
+    if (!list.length && !hid) h += '<p class="muted">Không có Review nào liên quan (file tải lên trực tiếp, chưa qua trình duyệt).</p>';
+    if (hid > 0) h += `<p class="muted">(+${hid} Review ${list.length ? 'trước đó ' : ''}— xem đầy đủ trên ACC)</p>`;
+    for (const r of list) {
+      const [seq, name, , workflow, , sub, steps] = r;
+      h += `<section class="rv"><div class="rv-h"><div><div class="rv-t">Review #${esc(seq)}${name ? ' — ' + esc(name) : ''}</div>`;
+      if (workflow) h += `<div class="rv-wf">Workflow: ${esc(workflow)}</div>`;
+      h += `</div>${rvTag(r)}</div>`;
+      h += relHtml(r, vo);
+      const [si, sat, snote] = sub || [-1, '', ''];
+      h += `<div class="step s-init"><div class="sn">Người trình</div><div class="who">${person(si)}${noteHtml(snote)}</div><div class="st muted">${esc(date(sat))}</div></div>`;
+      for (const [sname, pi, at, code, note] of steps || []) {
+        const [stText, stCls, rowCls] = stepInfo(code);
+        const who = pi >= 0 ? person(pi) : `<span class="muted">${code === 'W' ? '(chưa tới bước này)' : '(chưa có người nhận)'}</span>`;
+        h += `<div class="step ${rowCls}"><div class="sn">${esc(sname)}</div><div class="who">${who}${noteHtml(note)}</div>` +
+             `<div class="st"><span class="${stCls}">${esc(stText)}</span>${at ? `<span class="sub">${esc(date(at))}</span>` : ''}</div></div>`;
+      }
+      h += '</section>';
+    }
+    return h;
+  }
+
+  // Phiếu của một version (version tải về: như cũ; version cũ: ghi rõ không phải bản đang cầm)
+  function versionHtml(vo) {
+    let h = vo.current ? '' : `<div class="oldnote">Đang xem <b>V${esc(vo.v)}</b> — version cũ, <b>không phải bản đang cầm</b> (bản tải về là V${esc(ver)}).</div>`;
+    h += '<table>';
+    if (project) h += `<tr><td class="k">Dự án</td><td><span class="b">${esc(project)}</span></td></tr>`;
+    h += `<tr><td class="k">Thư mục trên ACC</td><td>${esc(folder)}</td></tr>`;
+    if (vo.current) {
+      h += `<tr><td class="k">Version tải về</td><td>${verCell(vo)}</td></tr>`;
+      h += `<tr><td class="k">Mới nhất lúc tải</td><td>${latestHtml}</td></tr>`;
+    } else h += `<tr><td class="k">Version</td><td>${verCell(vo)}</td></tr>`;
+    const cp = copyOf(vo);
+    if (cp) h += `<tr><td class="k">Nguồn gốc</td><td><span class="b">Bản chép từ file đã duyệt</span><span class="sub">` +
+      `${cp.code === 'P' ? 'SGC CDE Studio chép khi Phân loại' : 'ACC tự chép ra khi duyệt xong'} Review #${esc(cp.seq)} — nội dung là ` +
+      `${cp.rv ? `<b>V${cp.rv}</b>` : 'bản'} của file gốc đã trình. Thư mục này đánh số version riêng (bắt đầu lại từ V1), nên V${esc(vo.v)} ở đây ` +
+      `${cp.rv && cp.rv !== vo.v ? 'khác số V' + cp.rv + ' của file gốc — đây là bình thường.' : 'là số của thư mục này.'}</span></td></tr>`;
+    h += `<tr><td class="k">Trạng thái duyệt</td><td>${stateHtml(vo.reviews)}</td></tr></table>`;
+    h += `<h2>LỊCH SỬ TRÌNH DUYỆT${versions.length > 1 ? ' — V' + esc(vo.v) : ''}</h2>`;
+    return h + reviewsHtml(vo.reviews, vo.hidden, vo);
+  }
+
+  // So sánh 2 version cạnh nhau: mỗi dòng một nội dung, 2 cột dóng ngang. Review xếp từ gần nhất; bước của Workflow dóng theo tên bước.
+  // Dòng tô màu = hai version khác nhau.
+  function compareHtml(A, B) {
+    const rows = [];
+    const row = (label, x, y, cls = '') =>
+      rows.push(`<div class="cr ${cls}${cls !== 'head' && x !== y ? ' diff' : ''}"><div class="cl">${label}</div><div class="cc">${x}</div><div class="cc">${y}</div></div>`);
+    const sec = t => rows.push(`<div class="cr sec"><div>${esc(t)}</div></div>`);
+    const rvTitle = r => r ? `<span class="b">Review #${esc(r[0])}</span>${r[1] ? ' — ' + esc(r[1]) : ''}<br>${rvTag(r)}` : dash;
+    const subCell = r => { if (!r) return dash; const [si, sat, snote] = r[5] || [-1, '', '']; return `${person(si, true)}${sat ? `<span class="sub">${esc(date(sat))}</span>` : ''}${noteHtml(snote)}`; };
+    const stepCell = s => {
+      if (!s) return dash;
+      const [, pi, at, code, note] = s;
+      const [stText, stCls] = stepInfo(code);
+      const who = pi >= 0 ? person(pi, true) : `<span class="muted">${code === 'W' ? '(chưa tới)' : '(chưa có người nhận)'}</span>`;
+      return `${who}<span class="sub"><span class="${stCls}">${esc(stText)}</span>${at ? ' · ' + esc(date(at)) : ''}</span>${noteHtml(note)}`;
+    };
+    // Bước: khóa = tên bước + lần gặp thứ mấy trong Review (2 bước cùng tên vẫn dóng đúng)
+    const keyed = r => { const n = {}; return (r?.[6] || []).map(s => [s[0] + '\u0000' + (n[s[0]] = (n[s[0]] || 0) + 1), s]); };
+
+    row('', esc(verName(A)), esc(verName(B)), 'head');
+    row('Ngày tải lên', esc(date(A.at)) || dash, esc(date(B.at)) || dash);
+    row('Người tải lên', person(A.by, true), person(B.by, true));
+    row('Trạng thái duyệt', stateHtml(A.reviews), stateHtml(B.reviews));
+    row('Số Review', String(A.reviews.length + A.hidden), String(B.reviews.length + B.hidden));
+    const n = Math.max(A.reviews.length, B.reviews.length);
+    for (let k = 0; k < n; k++) {
+      const ra = A.reviews[A.reviews.length - 1 - k], rb = B.reviews[B.reviews.length - 1 - k];
+      sec(k === 0 ? 'REVIEW GẦN NHẤT' : `REVIEW TRƯỚC ĐÓ (${k})`);
+      row('Review', rvTitle(ra), rvTitle(rb));
+      if (ra?.[3] || rb?.[3]) row('Workflow', ra?.[3] ? esc(ra[3]) : dash, rb?.[3] ? esc(rb[3]) : dash);
+      const relCell = r => { if (!r) return dash; const { rv, code } = relOf(r); if (!rv && !code) return dash;
+        return (rv ? `V${rv} của file gốc` : 'file gốc') + (code === 'C' ? '<span class="sub">bản đang xem là bản ACC chép ra</span>'
+          : code === 'P' ? '<span class="sub">bản đang xem do Studio chép (Phân loại)</span>' : code === 'H' ? '<span class="sub">Review trước đó của hồ sơ</span>' : ''); };
+      if ((ra && (relOf(ra).rv || relOf(ra).code)) || (rb && (relOf(rb).rv || relOf(rb).code))) row('Version đã trình', relCell(ra), relCell(rb));
+      row('Người trình', subCell(ra), subCell(rb));
+      const ka = keyed(ra), kb = keyed(rb), order = ka.map(x => x[0]);
+      let pos = 0;   // chèn bước chỉ có ở B vào sau bước chung gần nhất phía trước
+      for (const [key] of kb) { const i = order.indexOf(key); if (i >= 0) pos = i + 1; else order.splice(pos++, 0, key); }
+      const ma = new Map(ka), mb = new Map(kb);
+      for (const key of order) {
+        const [name, nth] = key.split('\u0000');
+        row(esc(name) + (nth > 1 ? ` (${nth})` : ''), stepCell(ma.get(key)), stepCell(mb.get(key)));
+      }
+    }
+    if (!n) row('Trình duyệt', '<span class="muted">Chưa qua trình duyệt</span>', '<span class="muted">Chưa qua trình duyệt</span>');
+    if (A.hidden || B.hidden) rows.push('<div class="cr sec soft"><div>Review cũ hơn không ghi trong QR — xem đầy đủ trên ACC.</div></div>');
+    return `<div class="cmp">${rows.join('')}</div><p class="cmp-legend"><span class="swatch"></span> Dòng tô màu = hai version khác nhau.</p>`;
+  }
+
   // Ghi chú dài (người trình / người duyệt): hiện 3 dòng, bấm "… xem thêm" để mở hết, "Thu gọn" để thu lại
-  app.querySelectorAll('.note').forEach(n => {
-    n.classList.add('clamp');
-    if (n.scrollHeight <= n.clientHeight + 2) { n.classList.remove('clamp'); return; }
-    const b = document.createElement('button');
-    b.className = 'more'; b.type = 'button'; b.textContent = '… xem thêm';
-    b.addEventListener('click', () => { const open = n.classList.toggle('clamp'); b.textContent = open ? '… xem thêm' : 'Thu gọn'; });
-    n.after(b);
-  });
+  function clampNotes(root) {
+    root.querySelectorAll('.note').forEach(n => {
+      n.classList.add('clamp');
+      if (n.scrollHeight <= n.clientHeight + 2) { n.classList.remove('clamp'); return; }
+      const b = document.createElement('button');
+      b.className = 'more'; b.type = 'button'; b.textContent = '… xem thêm';
+      b.addEventListener('click', () => { const open = n.classList.toggle('clamp'); b.textContent = open ? '… xem thêm' : 'Thu gọn'; });
+      n.after(b);
+    });
+  }
+
+  let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><div id="live"></div>`;
+  if (versions.length > 1) h += '<div class="vbar" id="vbar"></div>';
+  h += '<div id="view"></div>';
+  h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.` +
+       `<br>V (version) là số version của <b>riêng file này, trong thư mục này</b> trên ACC. Các file khác — kể cả cùng một Review — có số V riêng; ` +
+       `bản ACC chép sang thư mục khác (vd. Phát hành) đánh số lại từ V1.</p>`;
+  app.innerHTML = h;
+
+  // Ô chọn version (V2 / V1 …) + nút "So sánh 2 version" (chọn 2 version, dóng ngang từng nội dung)
+  const view = document.getElementById('view'), vbar = document.getElementById('vbar');
+  const state = { mode: 'one', one: 0, a: 0, b: 1 };
+  const opts = sel => versions.map((vo, i) =>
+    `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(verName(vo))}${vo.at ? ' · ' + esc(date(vo.at).slice(0, 10)) : ''}</option>`).join('');
+  // Dữ liệu hỏng / tự chế sai dạng (một Review không đúng cấu trúc…) → báo trên trang, không để trang đứng ở "Đang đọc phiếu…"
+  function render() {
+    try { renderCore(); }
+    catch (e) { view.innerHTML = '<p class="muted">Một phần dữ liệu của phiếu bị hỏng, không hiện được. Hãy quét lại mã QR, hoặc xem trên ACC.</p>'; }
+  }
+  function renderCore() {
+    if (vbar) {
+      const more = olderHidden ? `<span class="vmore">(+${olderHidden} version cũ hơn — xem trên ACC)</span>` : '';
+      vbar.innerHTML = state.mode === 'one'
+        ? `<label for="vsel">Xem version</label><select id="vsel">${opts(state.one)}</select>` +
+          `<button class="btn2" type="button" data-act="cmp">⇆ So sánh 2 version</button>${more}`
+        : `<label for="va">So sánh</label><select id="va">${opts(state.a)}</select><span class="muted">với</span>` +
+          `<select id="vb" aria-label="Version so sánh">${opts(state.b)}</select><button class="btn2 on" type="button" data-act="close">✕ Đóng so sánh</button>${more}`;
+      vbar.querySelector('#vsel')?.addEventListener('change', e => { state.one = +e.target.value; render(); });
+      vbar.querySelector('#va')?.addEventListener('change', e => { state.a = +e.target.value; render(); });
+      vbar.querySelector('#vb')?.addEventListener('change', e => { state.b = +e.target.value; render(); });
+      vbar.querySelector('[data-act]').addEventListener('click', e => {
+        if (e.currentTarget.dataset.act === 'cmp') { state.mode = 'cmp'; state.a = 0; state.b = state.one > 0 ? state.one : 1; }
+        else state.mode = 'one';
+        render();
+      });
+    }
+    view.innerHTML = state.mode === 'one' ? versionHtml(versions[state.one])
+      : (state.a === state.b ? '<p class="muted">Đang chọn cùng một version ở hai bên — chọn version khác để so sánh.</p>' : '') + compareHtml(versions[state.a], versions[state.b]);
+    clampNotes(view);
+  }
+  render();
 
   // ═══ Kiểm tra bản mới nhất trên ACC (trực tuyến) ═══
   const live = document.getElementById('live');
@@ -309,13 +489,14 @@
         (r.note ? `<div class="sub warn">${esc(r.note)}</div>` : '') + loginBtn('🔍 Kiểm tra bản mới nhất') +
         '<div class="live-foot">Đang mở trong Zalo / ứng dụng quét QR? Chọn "Mở bằng trình duyệt" (Chrome, Safari) để lần sau không phải đăng nhập lại.</div>');
       case 'ok': {
-        if (r.latest === ver) return box('ok', `<div class="big">✅ ĐÚNG BẢN MỚI NHẤT — V${esc(ver)}</div>` +
+        const where = curCopy ? `<div class="sub">Version tính trong thư mục ${esc(folder)} (bản chép — nội dung là ${curCopy.rv ? 'V' + curCopy.rv : 'bản'} của file gốc đã duyệt).</div>` : '';
+        if (r.latest === ver) return box('ok', `<div class="big">✅ ĐÚNG BẢN MỚI NHẤT — V${esc(ver)}</div>` + where +
           `<div class="sub">Đã kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
         const newer = r.latest > ver;
         return box('bad', `<div class="big">${newer ? `⛔ ĐÃ CÓ BẢN MỚI: V${esc(r.latest)}` : `⚠ TRÊN ACC HIỆN LÀ V${esc(r.latest)}`}</div>` +
           `<div class="sub">Bản đang cầm là <b>V${esc(ver)}</b>. ${newer ? 'Không dùng bản này để thi công — lấy bản mới trên ACC.' : 'Version trên ACC khác bản đang cầm — đối chiếu lại trên ACC.'}</div>` +
           `<div class="sub muted">V${esc(r.latest)}${r.at ? ' cập nhật ' + esc(fmt(r.at)) : ''}${r.by ? ' · ' + esc(r.by) : ''}${r.name && r.name !== file ? ' · tên hiện tại: ' + esc(r.name) : ''}</div>` +
-          `<div class="sub muted">Kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
+          where + `<div class="sub muted">Kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
       }
       case 'gone': return box('gone', '<div class="big">File không còn trên ACC</div><div class="sub">File đã bị xóa, hoặc tài khoản này không thấy thư mục chứa file. Hỏi người quản lý hồ sơ để lấy bản đang dùng.</div>');
       case 'denied': return box('gone', '<div class="big">🔒 Tài khoản này không có quyền xem dự án</div><div class="sub">Liên hệ quản lý dự án để được thêm vào dự án trên ACC, hoặc đăng nhập tài khoản khác.</div>' + loginBtn('Đăng nhập tài khoản khác', true));
