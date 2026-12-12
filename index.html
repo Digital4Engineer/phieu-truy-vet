@@ -68,6 +68,12 @@
   .btn { display:inline-block; margin-top:10px; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer }
   .linkbtn { background:none; border:0; color:var(--accent); padding:0; font:inherit; font-size:13px; cursor:pointer; text-decoration:underline }
   .live-foot { margin-top:8px; font-size:13px; color:var(--muted) }
+  /* Màn hình chính: chỉ khung kết luận (mới nhất / đã cũ); mọi thông tin khác nằm trong "Xem chi tiết" */
+  .live .big2 { font-size:19px; font-weight:700; line-height:1.3 }
+  .live .sum { margin-top:6px; font-size:15px }
+  .tiny { margin-top:6px; font-size:12.5px; color:var(--muted) }
+  .moreb { display:block; margin:0 0 16px }
+  #details[hidden] { display:none }
   /* Ô chọn version + so sánh 2 version cạnh nhau */
   .vbar { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin:0 0 16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--shade) }
   .vbar label { color:var(--muted); font-size:13px; font-weight:600 }
@@ -311,6 +317,23 @@
       : last[2] === 'O' && !last[4] ? `<span class="pending">Đang duyệt (Review #${esc(last[0])})</span>`
       : `<span class="${resultCls(last[4])}">${esc(resultText(last[4]) || 'Đã qua trình duyệt')} (Review #${esc(last[0])})</span>`;
   };
+  // Một dòng tóm tắt cho màn hình chính: "Đã duyệt · Review #279 · 03/12/2026" (Review gần nhất của bản tải về)
+  let summaryHtml = '';
+  try {
+    const r = reviews[reviews.length - 1];
+    if (!r) summaryHtml = '<span class="muted">Chưa qua trình duyệt</span>';
+    else {
+      let at = Array.isArray(r[5]) ? r[5][1] : '';
+      for (const s of Array.isArray(r[6]) ? r[6] : []) if (Array.isArray(s) && s[2]) at = s[2];
+      const open = r[2] === 'O' && !r[4];
+      const label = open ? 'Đang duyệt' : resultText(r[4]) || 'Đã qua trình duyệt';
+      const day = date(at).slice(0, 10);
+      summaryHtml = `<span class="${open ? 'pending' : resultCls(r[4])}">${esc(label)}</span> · Review #${esc(r[0])}${day ? ' · ' + esc(day) : ''}`;
+    }
+  } catch { summaryHtml = ''; }
+  const atDownload = !latest ? '' : latest === ver ? `là bản mới nhất lúc tải (${esc(date(dlAt).slice(0, 10))})`
+    : `lúc tải (${esc(date(dlAt).slice(0, 10))}) đã có V${esc(latest)}`;
+
   const verCell = vo => { const c = copyOf(vo);
     return `<span class="b">V${esc(vo.v)}${c ? ' trong thư mục này' : ''}</span>` +
       (c && c.rv ? `<br><span class="b">= V${c.rv} của file gốc đã trình (Review #${esc(c.seq)})</span>` : '') +
@@ -430,12 +453,15 @@
     });
   }
 
+  // Màn hình chính: tên file + khung kết luận. Bảng thông tin, các version, lịch sử Review, so sánh: trong "Xem chi tiết" (dựng khi mở lần đầu —
+  // đo chiều cao ghi chú dài phải làm lúc khung đã hiện)
   let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><div id="live"></div>`;
+  h += '<button class="btn2 moreb" type="button" id="more" aria-expanded="false">Xem chi tiết ▾</button><div id="details" hidden>';
   if (versions.length > 1) h += '<div class="vbar" id="vbar"></div>';
   h += '<div id="view"></div>';
   h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.` +
        `<br>V (version) là số version của <b>riêng file này, trong thư mục này</b> trên ACC. Các file khác — kể cả cùng một Review — có số V riêng; ` +
-       `bản ACC chép sang thư mục khác (vd. Phát hành) đánh số lại từ V1.</p>`;
+       `bản ACC chép sang thư mục khác (vd. Phát hành) đánh số lại từ V1.</p></div>`;
   app.innerHTML = h;
 
   // Ô chọn version (V2 / V1 …) + nút "So sánh 2 version" (chọn 2 version, dóng ngang từng nội dung)
@@ -469,13 +495,23 @@
       : (state.a === state.b ? '<p class="muted">Đang chọn cùng một version ở hai bên — chọn version khác để so sánh.</p>' : '') + compareHtml(versions[state.a], versions[state.b]);
     clampNotes(view);
   }
-  render();
+  const moreBtn = document.getElementById('more'), details = document.getElementById('details');
+  let rendered = false;
+  moreBtn.addEventListener('click', () => {
+    details.hidden = !details.hidden;
+    moreBtn.textContent = details.hidden ? 'Xem chi tiết ▾' : 'Thu gọn ▴';
+    moreBtn.setAttribute('aria-expanded', String(!details.hidden));
+    if (!details.hidden && !rendered) { rendered = true; render(); }
+  });
 
   // ═══ Kiểm tra bản mới nhất trên ACC (trực tuyến) ═══
   const live = document.getElementById('live');
-  if (!APS_CLIENT_ID) return;
-  if (!accRef) {
-    live.innerHTML = '<div class="live"><span class="muted">QR này được tạo trước khi có kiểm tra trực tuyến — muốn biết bản mới nhất, mở thư mục trên ACC để đối chiếu.</span></div>';
+  // Không kiểm tra trực tuyến được (tắt, hoặc QR cũ không có mã file ACC): kết luận theo lúc tải
+  if (!APS_CLIENT_ID || !accRef) {
+    live.innerHTML = `<div class="live"><div class="big2">Bản này: V${esc(ver)}</div>` +
+      (summaryHtml ? `<div class="sum">${summaryHtml}</div>` : '') +
+      (atDownload ? `<div class="sum">V${esc(ver)} ${atDownload}</div>` : '') +
+      '<div class="tiny">Muốn biết hiện tại có bản mới hơn không: mở thư mục trên ACC để đối chiếu.</div></div>';
     return;
   }
   const fmt = iso => { const t = new Date(iso); return isNaN(t) ? '' : t.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
@@ -495,28 +531,23 @@
     const now = fmt(new Date().toISOString());
     switch (r.state) {
       case 'checking': return box('', '<span class="muted">Đang kiểm tra bản mới nhất trên ACC…</span>');
-      case 'login': return box('', `<div class="b">Kiểm tra đây có phải bản mới nhất trên ACC không?</div>` +
-        `<div class="sub">Cần đăng nhập tài khoản Autodesk có quyền xem dự án. Lần sau trên máy này sẽ tự kiểm tra.</div>` +
-        (r.note ? `<div class="sub warn">${esc(r.note)}</div>` : '') + loginBtn('🔍 Kiểm tra bản mới nhất') +
-        '<div class="live-foot">Đang mở trong Zalo / ứng dụng quét QR? Chọn "Mở bằng trình duyệt" (Chrome, Safari) để lần sau không phải đăng nhập lại.</div>');
+      // Màn hình chính chỉ trả lời "mới nhất chưa": số V là version của file trong thư mục nó được tải về (Phát Hành…) — đúng số ACC hiện ở
+      // thư mục đó. "= V… của file gốc", nguồn gốc bản chép… nằm trong "Xem chi tiết".
+      case 'login': return box('', `<div class="big2">Bản này: V${esc(ver)}</div>` + (summaryHtml ? `<div class="sum">${summaryHtml}</div>` : '') +
+        (r.note ? `<div class="sub warn">${esc(r.note)}</div>` : '') + loginBtn('🔍 Kiểm tra có phải bản mới nhất') +
+        '<div class="tiny">Cần tài khoản Autodesk có quyền xem dự án. Mở trong Zalo? Chọn "Mở bằng trình duyệt" để lần sau khỏi đăng nhập.</div>');
       case 'ok': {
-        // Bản chép: thư mục đích đánh số riêng → tiêu đề ghi cả hai số (V2 ở thư mục này = V3 của file gốc) để không ai tưởng "V3 mà báo V2"
-        const here = curCopy ? ' ở thư mục này' : '';
-        const same = curCopy && curCopy.rv ? ` = V${curCopy.rv} của file gốc` : '';
-        const where = curCopy ? `<div class="sub">Bản đang cầm là <b>bản chép</b> ACC tạo khi Review #${esc(curCopy.seq)} duyệt xong, nằm ở thư mục ${esc(folder)}. ` +
-          `Thư mục này đánh số version riêng (bắt đầu từ V1), nên ACC ghi là V${esc(ver)}${curCopy.rv ? `; nội dung chính là V${curCopy.rv} của file gốc đã duyệt` : ''}.</div>` : '';
-        if (r.latest === ver) return box('ok', `<div class="big">✅ ĐÚNG BẢN MỚI NHẤT — V${esc(ver)}${here}${same}</div>` + where +
-          `<div class="sub">Đã kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
+        if (r.latest === ver) return box('ok', `<div class="big">✅ BẢN MỚI NHẤT — V${esc(ver)}</div>` +
+          (summaryHtml ? `<div class="sum">${summaryHtml}</div>` : '') + `<div class="tiny">Đã kiểm tra trên ACC lúc ${esc(now)}</div>`);
         const newer = r.latest > ver;
-        return box('bad', `<div class="big">${newer ? `⛔ ĐÃ CÓ BẢN MỚI: V${esc(r.latest)}${here}` : `⚠ TRÊN ACC HIỆN LÀ V${esc(r.latest)}${here}`}</div>` +
-          `<div class="sub">Bản đang cầm là <b>V${esc(ver)}</b>. ${newer ? 'Không dùng bản này để thi công — lấy bản mới trên ACC.' : 'Version trên ACC khác bản đang cầm — đối chiếu lại trên ACC.'}</div>` +
-          `<div class="sub muted">V${esc(r.latest)}${r.at ? ' cập nhật ' + esc(fmt(r.at)) : ''}${r.by ? ' · ' + esc(r.by) : ''}${r.name && r.name !== file ? ' · tên hiện tại: ' + esc(r.name) : ''}</div>` +
-          where + `<div class="sub muted">Kiểm tra trực tiếp trên ACC lúc ${esc(now)}.</div>`);
+        return box('bad', `<div class="big">${newer ? `⛔ ĐÃ CŨ — mới nhất là V${esc(r.latest)}` : `⚠ TRÊN ACC HIỆN LÀ V${esc(r.latest)}`}</div>` +
+          `<div class="sum">Bản này là <b>V${esc(ver)}</b>. ${newer ? 'Không dùng bản này — lấy bản mới trên ACC.' : 'Khác bản trên ACC — đối chiếu lại.'}</div>` +
+          `<div class="tiny">V${esc(r.latest)}${r.at ? ' cập nhật ' + esc(fmt(r.at)) : ''}${r.by ? ' · ' + esc(r.by) : ''} · kiểm tra lúc ${esc(now)}</div>`);
       }
-      case 'gone': return box('gone', '<div class="big">File không còn trên ACC</div><div class="sub">File đã bị xóa, hoặc tài khoản này không thấy thư mục chứa file. Hỏi người quản lý hồ sơ để lấy bản đang dùng.</div>');
-      case 'denied': return box('gone', '<div class="big">🔒 Tài khoản này không có quyền xem dự án</div><div class="sub">Liên hệ quản lý dự án để được thêm vào dự án trên ACC, hoặc đăng nhập tài khoản khác.</div>' + loginBtn('Đăng nhập tài khoản khác', true));
-      case 'offline': return box('', '<div class="b">⚪ Chưa kiểm tra được</div><div class="sub">Không có mạng hoặc ACC không phản hồi. Thông tin bên dưới là lúc tải về.</div>' + retryBtn);
-      default: return box('', `<div class="b">⚪ Chưa kiểm tra được</div><div class="sub">${esc(r.note || 'Có lỗi khi hỏi ACC.')}</div>` + retryBtn);
+      case 'gone': return box('gone', '<div class="big">File không còn trên ACC</div><div class="sub">Đã bị xóa, hoặc tài khoản này không thấy thư mục. Hỏi người quản lý hồ sơ.</div>');
+      case 'denied': return box('gone', '<div class="big">🔒 Tài khoản không có quyền xem dự án</div>' + loginBtn('Đăng nhập tài khoản khác', true));
+      case 'offline': return box('', `<div class="big2">⚪ Chưa kiểm tra được — bản này: V${esc(ver)}</div><div class="sub">Không có mạng hoặc ACC không phản hồi.${atDownload ? ' V' + esc(ver) + ' ' + atDownload + '.' : ''}</div>` + retryBtn);
+      default: return box('', `<div class="big2">⚪ Chưa kiểm tra được — bản này: V${esc(ver)}</div><div class="sub">${esc(r.note || 'Có lỗi khi hỏi ACC.')}</div>` + retryBtn);
     }
   }
   async function run() {
