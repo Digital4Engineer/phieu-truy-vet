@@ -72,8 +72,13 @@
   .live .big2 { font-size:19px; font-weight:700; line-height:1.3 }
   .live .sum { margin-top:6px; font-size:15px }
   .tiny { margin-top:6px; font-size:12.5px; color:var(--muted) }
-  .moreb { display:block; margin:0 0 16px }
-  #details[hidden] { display:none }
+  /* Đoạn giải thích dài (V của file gốc, nguồn gốc bản chép, quan hệ với Review): gập, bấm "Chi tiết" mới mở */
+  details.more2 { margin-top:3px; font-size:13px; color:var(--muted) }
+  details.more2 > summary { cursor:pointer; color:var(--accent); font-weight:600; list-style:none; display:inline-block }
+  details.more2 > summary::-webkit-details-marker { display:none }
+  details.more2 > summary::after { content:' ▸' }
+  details.more2[open] > summary::after { content:' ▾' }
+  details.more2 > div { margin-top:4px }
   /* Ô chọn version + so sánh 2 version cạnh nhau */
   .vbar { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin:0 0 16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--shade) }
   .vbar label { color:var(--muted); font-size:13px; font-weight:600 }
@@ -284,7 +289,8 @@
   const resolve = r => Array.isArray(r) ? r : bySeq.get(r) || [r, '', '', '', '', [-1, '', ''], []];
   const versions = [{ v: ver, at: verAt, by: verBy, reviews, hidden: int(hidden), current: true },
     ...older.map(o => ({ v: o[0], at: o[1], by: Number.isInteger(o[2]) ? o[2] : -1, reviews: (Array.isArray(o[3]) ? o[3] : []).map(resolve), hidden: int(o[4]) }))];
-  const verName = vo => { const c = copyOf(vo); return `V${vo.v}${c && c.rv ? ` (= V${c.rv} file gốc)` : ''}${vo.current ? ' — bản tải về' : ''}`; };
+  const verName = vo => `V${vo.v}${vo.current ? ' — bản tải về' : ''}`;
+  const more = body => `<details class="more2"><summary>Chi tiết</summary><div>${body}</div></details>`;
 
   // Quan hệ giữa bản đang xét và Review (QR mới, phần tử 7–9 của review): version ĐÃ TRÌNH của file gốc, mã quan hệ, số file trong Review.
   // Bản ACC chép sang thư mục đích có dãy version RIÊNG (đánh lại từ V1) → phải nói rõ Review duyệt V mấy của file gốc.
@@ -302,15 +308,13 @@
     else if (code === 'P') t = `${me} (V${esc(vo.v)} ở thư mục này) là <b>bản SGC CDE Studio chép</b> khi Phân loại kết quả Review này${rv ? ` — từ ${vSrc} đã được trình` : ''}.`;
     else if (code === 'H') t = `Review trước đó của cùng hồ sơ — đã duyệt ${vSrc} (hoặc bản trung gian), trước khi có bản đang xem.`;
     else if (rv) t = `Review này duyệt ${vSrc}.`;
-    return t ? `<div class="rv-rel">${t}${of}</div>` : '';
+    return t ? `<div class="rv-rel">${more(t + of)}</div>` : '';
   }
 
-  // Bản tải về là bản chép (thư mục đích đánh số version riêng) → "mới nhất" là mới nhất TRONG THƯ MỤC NÀY
-  const curCopy = copyOf({ reviews });
-  const inFolder = curCopy ? ' trong thư mục này' : '';
+  // "Mới nhất" = mới nhất trong thư mục tải về (bản chép ở Phát hành: thư mục đó đánh số version riêng)
   const latestHtml = !latest ? '<span class="muted">(không đọc được lúc tải — đối chiếu trên ACC)</span>'
-    : latest === ver ? `<span class="ok">V${esc(latest)} — bản này là bản mới nhất${inFolder} lúc tải</span>`
-    : `<span class="warn">V${esc(latest)} — lúc tải, ${inFolder ? 'thư mục này' : 'trên ACC'} đã có bản mới hơn</span>`;
+    : latest === ver ? `<span class="ok">V${esc(latest)} — đúng bản mới nhất</span>`
+    : `<span class="warn">V${esc(latest)} — lúc tải đã có bản mới hơn</span>`;
   const stateHtml = list => {
     const last = list[list.length - 1];
     return !last ? '<span class="b">Chưa qua trình duyệt</span>'
@@ -334,10 +338,13 @@
   const atDownload = !latest ? '' : latest === ver ? `là bản mới nhất lúc tải (${esc(date(dlAt).slice(0, 10))})`
     : `lúc tải (${esc(date(dlAt).slice(0, 10))}) đã có V${esc(latest)}`;
 
+  // Ô version: số V (ở thư mục tải về) + ngày / người; bản chép thì phần "= V… của file gốc" + nguồn gốc gập trong "Chi tiết"
   const verCell = vo => { const c = copyOf(vo);
-    return `<span class="b">V${esc(vo.v)}${c ? ' trong thư mục này' : ''}</span>` +
-      (c && c.rv ? `<br><span class="b">= V${c.rv} của file gốc đã trình (Review #${esc(c.seq)})</span>` : '') +
-      `<span class="sub">${esc(date(vo.at))}${people[vo.by] ? ' · tải lên: ' + esc(people[vo.by][0]) : ''}</span>`; };
+    return `<span class="b">V${esc(vo.v)}</span>` +
+      `<span class="sub">${esc(date(vo.at))}${people[vo.by] ? ' · tải lên: ' + esc(people[vo.by][0]) : ''}</span>` +
+      (c ? more(`Bản chép ${c.code === 'P' ? 'SGC CDE Studio tạo khi Phân loại' : 'ACC tạo khi duyệt xong'} Review #${esc(c.seq)}` +
+        (c.rv ? ` — nội dung là <b>V${c.rv}</b> của file gốc đã trình` : '') +
+        `. Thư mục này đánh số version riêng (bắt đầu từ V1), nên số V ở đây có thể khác số của file gốc.`) : ''); };
   const rvTag = r => { const [t, c] = has(REVIEW, r[2]) ? REVIEW[r[2]] : [r[2], 'muted']; const res = resultText(r[4]); return `<span class="tag ${res ? resultCls(r[4]) : c}">${esc(res || t)}</span>`; };
 
   // Lịch sử trình duyệt của một version: mỗi Review một khung — người trình, rồi từng bước của Workflow
@@ -374,11 +381,6 @@
       h += `<tr><td class="k">Version tải về</td><td>${verCell(vo)}</td></tr>`;
       h += `<tr><td class="k">Mới nhất lúc tải</td><td>${latestHtml}</td></tr>`;
     } else h += `<tr><td class="k">Version</td><td>${verCell(vo)}</td></tr>`;
-    const cp = copyOf(vo);
-    if (cp) h += `<tr><td class="k">Nguồn gốc</td><td><span class="b">Bản chép từ file đã duyệt</span><span class="sub">` +
-      `${cp.code === 'P' ? 'SGC CDE Studio chép khi Phân loại' : 'ACC tự chép ra khi duyệt xong'} Review #${esc(cp.seq)} — nội dung là ` +
-      `${cp.rv ? `<b>V${cp.rv}</b>` : 'bản'} của file gốc đã trình. Thư mục này đánh số version riêng (bắt đầu lại từ V1), nên V${esc(vo.v)} ở đây ` +
-      `${cp.rv && cp.rv !== vo.v ? 'khác số V' + cp.rv + ' của file gốc — đây là bình thường.' : 'là số của thư mục này.'}</span></td></tr>`;
     h += `<tr><td class="k">Trạng thái duyệt</td><td>${stateHtml(vo.reviews)}</td></tr></table>`;
     h += `<h2>LỊCH SỬ TRÌNH DUYỆT${versions.length > 1 ? ' — V' + esc(vo.v) : ''}</h2>`;
     return h + reviewsHtml(vo.reviews, vo.hidden, vo);
@@ -453,15 +455,13 @@
     });
   }
 
-  // Màn hình chính: tên file + khung kết luận. Bảng thông tin, các version, lịch sử Review, so sánh: trong "Xem chi tiết" (dựng khi mở lần đầu —
-  // đo chiều cao ghi chú dài phải làm lúc khung đã hiện)
+  // Người ở công trường cần đi thẳng vấn đề: khung kết luận (mới nhất chưa) → bảng ngắn → lịch sử Review. Các đoạn giải thích dài gập trong "Chi tiết".
   let h = `<h1>PHIẾU TRUY VẾT HỒ SƠ</h1><div class="file">${esc(file)}</div><hr><div id="live"></div>`;
-  h += '<button class="btn2 moreb" type="button" id="more" aria-expanded="false">Xem chi tiết ▾</button><div id="details" hidden>';
   if (versions.length > 1) h += '<div class="vbar" id="vbar"></div>';
   h += '<div id="view"></div>';
-  h += `<p class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}.<br>Thông tin ghi tại thời điểm tải từ ACC — đối chiếu lại trên ACC khi cần.` +
-       `<br>V (version) là số version của <b>riêng file này, trong thư mục này</b> trên ACC. Các file khác — kể cả cùng một Review — có số V riêng; ` +
-       `bản ACC chép sang thư mục khác (vd. Phát hành) đánh số lại từ V1.</p></div>`;
+  h += `<div class="foot">Tải về lúc ${esc(date(dlAt))}${dlBy ? ' · ' + esc(dlBy) : ''}. Thông tin ghi lúc tải — đối chiếu trên ACC khi cần.` +
+       more(`V (version) là số version của <b>riêng file này, trong thư mục này</b> trên ACC. Các file khác — kể cả cùng một Review — có số V riêng; ` +
+       `bản ACC chép sang thư mục khác (vd. Phát hành) đánh số lại từ V1.`) + '</div>';
   app.innerHTML = h;
 
   // Ô chọn version (V2 / V1 …) + nút "So sánh 2 version" (chọn 2 version, dóng ngang từng nội dung)
@@ -476,12 +476,12 @@
   }
   function renderCore() {
     if (vbar) {
-      const more = olderHidden ? `<span class="vmore">(+${olderHidden} version cũ hơn — xem trên ACC)</span>` : '';
+      const extra = olderHidden ? `<span class="vmore">(+${olderHidden} version cũ hơn — xem trên ACC)</span>` : '';
       vbar.innerHTML = state.mode === 'one'
         ? `<label for="vsel">Xem version</label><select id="vsel">${opts(state.one)}</select>` +
-          `<button class="btn2" type="button" data-act="cmp">⇆ So sánh 2 version</button>${more}`
+          `<button class="btn2" type="button" data-act="cmp">⇆ So sánh 2 version</button>${extra}`
         : `<label for="va">So sánh</label><select id="va">${opts(state.a)}</select><span class="muted">với</span>` +
-          `<select id="vb" aria-label="Version so sánh">${opts(state.b)}</select><button class="btn2 on" type="button" data-act="close">✕ Đóng so sánh</button>${more}`;
+          `<select id="vb" aria-label="Version so sánh">${opts(state.b)}</select><button class="btn2 on" type="button" data-act="close">✕ Đóng so sánh</button>${extra}`;
       vbar.querySelector('#vsel')?.addEventListener('change', e => { state.one = +e.target.value; render(); });
       vbar.querySelector('#va')?.addEventListener('change', e => { state.a = +e.target.value; render(); });
       vbar.querySelector('#vb')?.addEventListener('change', e => { state.b = +e.target.value; render(); });
@@ -495,14 +495,7 @@
       : (state.a === state.b ? '<p class="muted">Đang chọn cùng một version ở hai bên — chọn version khác để so sánh.</p>' : '') + compareHtml(versions[state.a], versions[state.b]);
     clampNotes(view);
   }
-  const moreBtn = document.getElementById('more'), details = document.getElementById('details');
-  let rendered = false;
-  moreBtn.addEventListener('click', () => {
-    details.hidden = !details.hidden;
-    moreBtn.textContent = details.hidden ? 'Xem chi tiết ▾' : 'Thu gọn ▴';
-    moreBtn.setAttribute('aria-expanded', String(!details.hidden));
-    if (!details.hidden && !rendered) { rendered = true; render(); }
-  });
+  render();
 
   // ═══ Kiểm tra bản mới nhất trên ACC (trực tuyến) ═══
   const live = document.getElementById('live');
